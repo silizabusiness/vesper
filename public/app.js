@@ -323,7 +323,8 @@ $("resetBtn").addEventListener("click", async () => {
     await post("/api/reset");
     showResult('<p class="muted">Synthetic case restored. Not for clinical use.</p>');
     setStatus("Demo reset.", "good");
-    caption("The synthetic ward was reset. The vault starts empty.");
+    caption("The synthetic ward was reset. The night note has not been written.");
+    setStory("reset");
     await refresh();
   } catch (e) {
     setStatus(e.message, "bad");
@@ -390,9 +391,119 @@ function setRole(role) {
   document.querySelectorAll(".role").forEach((x) => x.classList.toggle("on", x.dataset.role === role));
 }
 
+
+const storyCopy = {
+  idle: "Press Play to follow the night note through the shift.",
+  reset: "The ward starts fresh. The night note has not been written.",
+  night: "Night 23:48. The nurse writes: heart rate 51 bpm, hold metoprolol.",
+  day: "Day shift. The doctor opens the patient and the night note is already there.",
+  nurseTry: "The nurse cannot approve her own note. Only the doctor can.",
+  approved: "The doctor approves the night note, so pharmacy may see the medicine change.",
+  pharmacy: "Pharmacy sees the approved medicine change, not the clinical notes.",
+  billing: "Billing tries to open the chart. Access denied, and it is logged.",
+  receipt: "Billing can open the charge record: ward stay and the potassium panel.",
+  done: "Done. The day doctor knew the night note. Pharmacy saw only the approved change. Billing was refused.",
+};
+
+function setVerdict(who, text, kind) {
+  const card = document.querySelector('.who[data-who="' + who + '"]');
+  if (!card) return;
+  const v = card.querySelector("[data-verdict]");
+  if (!v) return;
+  v.textContent = text;
+  v.className = "verdict" + (kind ? " " + kind : "");
+}
+
+function markBeats(active, done) {
+  document.querySelectorAll("#storyStrip li").forEach((li) => {
+    const beat = li.dataset.beat;
+    li.classList.toggle("on", beat === active);
+    li.classList.toggle("done", done.includes(beat));
+    const mark = li.querySelector(".beat-mark");
+    if (!mark) return;
+    if (beat === "billing" && done.includes("billing")) mark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    else if (done.includes(beat) || beat === active) mark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+    else mark.innerHTML = "";
+  });
+}
+
+function flyNote(fromBeat, toBeat) {
+  const note = document.getElementById("noteFly");
+  const story = document.getElementById("wardStory");
+  const from = document.querySelector('#storyStrip li[data-beat="' + fromBeat + '"]');
+  const to = document.querySelector('#storyStrip li[data-beat="' + toBeat + '"]');
+  if (!note || !story || !from || !to) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const base = story.getBoundingClientRect();
+  const a = from.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  note.hidden = false;
+  note.style.transition = "none";
+  note.style.left = (a.left - base.left + 28) + "px";
+  note.style.top = (a.top - base.top + 8) + "px";
+  note.getBoundingClientRect();
+  note.style.transition = "left 700ms ease, top 700ms ease, opacity 700ms ease";
+  note.style.left = (b.left - base.left + 28) + "px";
+  note.style.top = (b.top - base.top + 8) + "px";
+  window.setTimeout(() => { note.hidden = true; }, 780);
+}
+
+function setStory(step) {
+  const story = document.getElementById("wardStory");
+  if (!story) return;
+  story.dataset.step = step;
+  const live = document.getElementById("storyLive");
+  if (live) live.textContent = storyCopy[step] || storyCopy.idle;
+  const chartNote = document.getElementById("chartNote");
+  const met = document.getElementById("metoprololState");
+  const doctorNote = document.getElementById("doctorNote");
+  const written = !["idle", "reset"].includes(step);
+  if (chartNote) chartNote.textContent = written ? "Night note: heart rate 51 bpm, hold metoprolol." : "Night note not written yet.";
+  if (met) met.textContent = written ? "Held overnight" : "On the list";
+  if (doctorNote) doctorNote.textContent = written ? "Night note is already here: hold metoprolol." : "The night note is not here yet.";
+  ["nurse", "physician", "pharmacist", "billing"].forEach((who) => setVerdict(who, "", ""));
+  document.querySelectorAll(".who").forEach((c) => c.classList.remove("active"));
+  const outcome = document.getElementById("outcomeCard");
+  if (step === "idle" || step === "reset") {
+    markBeats("", []);
+    if (outcome) outcome.hidden = true;
+  } else if (step === "night") {
+    markBeats("night", ["night"]);
+    setVerdict("nurse", "Written", "ok");
+    document.querySelector('.who[data-who="nurse"]').classList.add("active");
+  } else if (step === "day" || step === "nurseTry") {
+    markBeats("day", ["night", "day"]);
+    setVerdict("nurse", "Written", "ok");
+    setVerdict("physician", "Already there", "ok");
+    document.querySelector('.who[data-who="physician"]').classList.add("active");
+    if (step === "day") flyNote("night", "day");
+  } else if (step === "approved") {
+    markBeats("day", ["night", "day"]);
+    setVerdict("physician", "Approved", "ok");
+    document.querySelector('.who[data-who="physician"]').classList.add("active");
+  } else if (step === "pharmacy") {
+    markBeats("pharmacy", ["night", "day", "pharmacy"]);
+    setVerdict("physician", "Approved", "ok");
+    setVerdict("pharmacist", "Change only", "ok");
+    document.querySelector('.who[data-who="pharmacist"]').classList.add("active");
+    flyNote("day", "pharmacy");
+  } else if (step === "billing" || step === "receipt" || step === "done") {
+    markBeats("billing", ["night", "day", "pharmacy", "billing"]);
+    setVerdict("pharmacist", "Change only", "ok");
+    setVerdict("billing", "Denied", "no");
+    document.querySelector('.who[data-who="billing"]').classList.add("active");
+    if (step === "billing") flyNote("pharmacy", "billing");
+  }
+}
+
 function caption(text) {
   const el = $("storyCaption");
   if (el) el.textContent = text;
+  const pin = $("stepPin");
+  if (pin) {
+    pin.hidden = !text;
+    pin.textContent = text || "";
+  }
 }
 
 function wait(ms) {
@@ -403,6 +514,8 @@ async function playHandover() {
   const btn = $("playBtn");
   if (!btn || btn.disabled) return;
   btn.disabled = true;
+  const outcomeStart = $("outcomeCard");
+  if (outcomeStart) outcomeStart.hidden = true;
   const steps = [
     ["nurse", null, "1/8 · Reset the synthetic ward. The vault starts empty."],
     ["nurse", "night", "2/8 · Night nurse writes the metoprolol hold into clinical memory."],
@@ -427,9 +540,20 @@ async function playHandover() {
         await runAction(act);
       }
       caption(text);
+      const storyStep = !act ? "reset" : act === "night" ? "night" : act === "handover" ? "day" : (role === "nurse" && act === "promote") ? "nurseTry" : act === "promote" ? "approved" : act === "collective" ? "pharmacy" : act === "chart" ? "billing" : "receipt";
+      setStory(storyStep);
       await wait(1600);
     }
-    caption("Done. Night learning reached the day shift. Pharmacy read only the approved learning. Billing was refused the chart.");
+    caption("Done. The day doctor knew the night note. Pharmacy saw only the approved change. Billing was refused.");
+    setStory("done");
+    const outcome = $("outcomeCard");
+    if (outcome) {
+      outcome.hidden = false;
+      const cap = document.querySelector(".vault-event") || document.getElementById("vaultCaption");
+      const m = cap && /ledger #(\d+)/.exec(cap.textContent || "");
+      const line = outcome.querySelector("p:last-child span");
+      if (line) line.textContent = m ? ("Billing denied, logged #" + m[1]) : "Billing denied, logged in the access ledger";
+    }
   } catch (e) {
     caption(e.message || "The handover could not finish.");
   } finally {
@@ -447,3 +571,13 @@ document.querySelectorAll(".panel-switch button").forEach((btn) => {
     document.querySelectorAll(".panel-switch button").forEach((b) => b.classList.toggle("on", b === btn));
   });
 });
+
+const resetFoot = document.querySelector("[data-reset-foot]");
+if (resetFoot) resetFoot.addEventListener("click", () => document.getElementById("resetBtn").click());
+const dbFoot = document.querySelector("[data-db-foot]");
+const dbBadge = document.getElementById("dbBadge");
+if (dbFoot && dbBadge) {
+  const syncDb = () => { dbFoot.textContent = dbBadge.textContent; };
+  syncDb();
+  new MutationObserver(syncDb).observe(dbBadge, { childList: true, characterData: true, subtree: true });
+}

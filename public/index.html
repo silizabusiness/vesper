@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vesper — governed memory for shift handover</title>
   <link rel="icon" href="./vesper-mark.png">
-  <meta name="description" content="What the night shift learns, the day shift already knows — and each role sees only what it should.">
+  <meta name="description" content="The day team sees what the night team learned. Billing doesn't.">
   <meta property="og:title" content="Vesper — governed memory for shift handover">
-  <meta property="og:description" content="What the night shift learns, the day shift already knows — and each role sees only what it should.">
+  <meta property="og:description" content="The day team sees what the night team learned. Billing doesn't.">
   <meta property="og:image" content="og-image.png">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
@@ -29,7 +29,7 @@
       <span class="badge">Synthetic data · not for clinical use</span>
       <button class="btn ghost" id="resetBtn" type="button">Reset demo</button>
     </div>
-    <p class="tag">What the night shift learns, the day shift already knows — and each role sees only what it should.</p>
+    <p class="tag">The day team sees what the night team learned. Billing doesn't.</p>
   </header>
 
   <nav class="roles" aria-label="Acting role">
@@ -51,6 +51,81 @@
 
   <main>
     <section class="view on" id="view-handover">
+
+      <section class="ward-story" id="wardStory" data-step="idle" aria-label="Ward handover story">
+        <div class="play-row">
+          <button class="btn amber play" id="playBtn" type="button">Play the handover</button>
+          <p class="story-caption" id="storyCaption">Play runs the recorded handover, step by step.</p>
+        </div>
+        
+        <div class="patient-banner" aria-label="Synthetic patient banner">
+          <div class="pb-id">
+            <strong>Synthetic patient A.</strong>
+            <span>MRN P-001</span>
+            <span>Ward 4B</span>
+          </div>
+          <div class="pb-chips">
+            <span class="chip">Allergies: none known</span>
+            <span class="chip warn">Synthetic data, not for clinical use</span>
+          </div>
+        </div>
+        <div class="outcome-card story-outcome" id="outcomeCard" hidden>
+          <p><i class="ok"></i><span>Day shift knew the night note: metoprolol held</span></p>
+          <p><i class="ok"></i><span>Pharmacy saw only the approved medicine change</span></p>
+          <p><i class="no"></i><span>Billing denied, logged in the access ledger</span></p>
+        </div>
+        <p class="story-live" id="storyLive">Press Play to follow the night note through the shift.</p>
+        <ol class="story-strip" id="storyStrip">
+          <li data-beat="night">
+            <span class="beat-mark" aria-hidden="true"></span>
+            <div><b>Night 23:48 · Nurse</b><span>Notes: heart rate 51 bpm, hold metoprolol.</span></div>
+          </li>
+          <li data-beat="day">
+            <span class="beat-mark" aria-hidden="true"></span>
+            <div><b>Day shift · Doctor</b><span>Opens the patient: the night note is already there.</span></div>
+          </li>
+          <li data-beat="pharmacy">
+            <span class="beat-mark" aria-hidden="true"></span>
+            <div><b>Pharmacy</b><span>Sees the approved medicine change only.</span></div>
+          </li>
+          <li data-beat="billing">
+            <span class="beat-mark" aria-hidden="true"></span>
+            <div><b>Billing</b><span>Tries to open the chart. Access denied, logged.</span></div>
+          </li>
+        </ol>
+        <div class="note-fly" id="noteFly" hidden>Night note · metoprolol held</div>
+        <article class="chart-card" id="chartCard">
+          <p class="kicker">Patient chart · P-001 · Ward 4B</p>
+          <p class="chart-line"><span>Heart rate</span><b>51 bpm</b></p>
+          <p class="chart-line"><span>Metoprolol 50 mg</span><b id="metoprololState">On the list</b></p>
+          <p class="chart-line"><span>Potassium</span><b>5.9 mmol/L</b></p>
+          <p class="chart-note" id="chartNote">Night note not written yet.</p>
+        </article>
+        <div class="role-cards" id="roleCards">
+          <article class="who nurse" data-who="nurse">
+            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span><div><b>Nurse</b><small>Night shift</small></div><span class="verdict" data-verdict></span></header>
+            <p class="sees">Sees the full chart and writes the night note.</p>
+            <p class="hidden-bit">Nothing clinical is hidden from the nurse.</p>
+          </article>
+          <article class="who physician" data-who="physician">
+            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg></span><div><b>Doctor</b><small>Day shift</small></div><span class="verdict" data-verdict></span></header>
+            <p class="sees">Sees the full chart, including the night note.</p>
+            <p class="hidden-bit" id="doctorNote">The night note is not here yet.</p>
+          </article>
+          <article class="who pharmacist" data-who="pharmacist">
+            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span><div><b>Pharmacist</b><small>Medicine review</small></div><span class="verdict" data-verdict></span></header>
+            <p class="sees">Sees the approved medicine change and potassium.</p>
+            <p class="hidden-bit locked">Clinical notes are blurred</p>
+          </article>
+          <article class="who billing" data-who="billing">
+            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg></span><div><b>Billing</b><small>Charges only</small></div><span class="verdict" data-verdict></span></header>
+            <p class="sees">Sees charge codes: ward stay and potassium panel.</p>
+            <p class="hidden-bit locked">Chart locked</p>
+          </article>
+        </div>
+      </section>
+      <details class="under-hood">
+        <summary>Under the hood: the memory vault</summary>
       <div class="vault-wrap glass">
         <div class="vault-head">
           <div>
@@ -58,10 +133,6 @@
             <h2>Four chambers, one governed light</h2>
           </div>
           <p class="muted" id="vaultCaption">Shards appear only after a real write, promotion, read or denial.</p>
-        </div>
-        <div class="play-row">
-          <button class="btn amber play" id="playBtn" type="button">Play the handover</button>
-          <p class="story-caption" id="storyCaption">Press Play the handover. Each step is a real action: night write, day recall, pharmacy read, billing denial.</p>
         </div>
         <div class="role-legend" id="roleLegend" aria-label="Who may enter each chamber">
           <span class="legend-item nurse"><i></i>Night nurse · clinical + collective</span>
@@ -74,6 +145,7 @@
         <div class="vault-stage">
           <canvas id="vaultCanvas" aria-label="Three-dimensional memory vault of the four datapacks"></canvas>
           <div id="vaultLabels"></div>
+          <p class="step-pin" id="stepPin" hidden></p>
         </div>
         <div class="chamber-strip" aria-label="Who may enter each chamber">
           <span><b>Clinical</b> Nurse · Physician</span>
@@ -82,6 +154,7 @@
           <span><b>Billing</b> Billing only</span>
         </div>
       </div>
+      </details>
       <div class="panel-switch" role="tablist" aria-label="Case panels">
         <button type="button" data-panel="patient">Patient</button>
         <button type="button" class="on" data-panel="console">Actions</button>
@@ -179,5 +252,12 @@
     </section>
   </main>
   <script type="module" src="./app.js"></script>
+
+  <details class="info-sheet">
+    <summary>Demo details</summary>
+    <p><span class="badge" data-db-foot>Database</span> <span class="badge">Synthetic data · not for clinical use</span></p>
+    <p class="muted">Recorded demo · real Meko + YugabyteDB trace · not a live server</p>
+    <button class="btn ghost" data-reset-foot type="button">Reset demo</button>
+  </details>
 </body>
 </html>

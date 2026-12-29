@@ -195,11 +195,24 @@ export function createVault(canvas, labelRoot) {
     glow.position.set(0, 0.15, 0.15);
     group.add(glow);
 
+    const idleCard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 1.45, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0xf0d08a, transparent: true, opacity: 0.28 }),
+    );
+    idleCard.position.set(0, 0.05, 0.15);
+    group.add(idleCard);
+    const idleCard2 = idleCard.clone();
+    idleCard2.position.set(0.28, -0.18, 0.28);
+    idleCard2.material = idleCard.material.clone();
+    idleCard2.material.opacity = 0.16;
+    group.add(idleCard2);
+
     scene.add(group);
-    chambers[c.id] = { group, glass, glow, shards: [], count: 0 };
+    chambers[c.id] = { group, glass, glow, shards: [], count: 0, idleCard };
 
     const tag = document.createElement("div");
     tag.className = "vault-label";
+    tag.dataset.chamber = c.id;
     tag.innerHTML = '<span class="vault-name">' + c.label + '</span><span class="vault-count" data-count="' + c.id + '">0</span><span class="vault-access">' + c.access + '</span>';
     labelRoot.appendChild(tag);
     chambers[c.id].tag = tag;
@@ -310,7 +323,7 @@ export function createVault(canvas, labelRoot) {
     const row = Math.floor(index / 2);
     mesh.position.set(
       chamber.group.position.x + (col - 0.5) * 0.72,
-      -0.2 + row * 1.05,
+      chamber.group.position.y - 0.2 + row * 1.05,
       D / 2 - 0.32,
     );
     mesh.rotation.y = 0.4 + index * 0.3;
@@ -326,7 +339,7 @@ export function createVault(canvas, labelRoot) {
     for (const c of CHAMBERS) {
       const badge = chambers[c.id].tag.querySelector(".vault-count");
       if (badge) badge.textContent = String(chambers[c.id].count);
-      chambers[c.id].glow.intensity = chambers[c.id].count ? 5.5 : 0.35;
+      chambers[c.id].glow.intensity = chambers[c.id].count ? 5.5 : 1.6;
     }
   }
 
@@ -352,7 +365,7 @@ export function createVault(canvas, labelRoot) {
 
   function positionLabels() {
     for (const c of CHAMBERS) {
-      const p = project(chamberX(c.id), chamberY(c.id) - 1.95, 1.15);
+      const p = project(chamberX(c.id), chamberY(c.id) + (stacked ? 1.45 : -1.95), 1.15);
       chambers[c.id].tag.style.left = p.left + "px";
       chambers[c.id].tag.style.top = Math.min(canvas.clientHeight - 18, p.top) + "px";
     }
@@ -380,10 +393,10 @@ export function createVault(canvas, labelRoot) {
     const aspect = w / Math.max(h, 1);
     camera.aspect = aspect;
     // Keep the four chambers filling a wide stage without cropping the frames.
-    const span = stacked ? 9.2 : 19.4;
+    const span = stacked ? 8.4 : 19.4;
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const distH = (span / 2) / (Math.tan(vFov / 2) * aspect);
-    const distV = (stacked ? 11.6 : 5.15) / (2 * Math.tan(vFov / 2));
+    const distV = (stacked ? 9.6 : 5.15) / (2 * Math.tan(vFov / 2));
     const dist = Math.max(distH, distV, stacked ? 6.2 : 7.4);
     const x = 0.15 + Math.sin(orbitYaw) * dist;
     const z = Math.cos(orbitYaw) * dist;
