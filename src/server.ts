@@ -7,6 +7,7 @@ import {
   readCollective, reconcile, why, listLedger, exportLedger, readArtifact, timeline,
   correctNextNight, benchmark, vaultState, Denied, ensureReady, askMemory, wardBoard, reuseWardRule, listPatients, admitPatient, dischargePatient, transferPatient,
 } from "./engine.ts";
+import { ensureClinical, seedExtraPatients, patientChart, recordVitals, updateMar, addNote, dashboard, listRules, decideRule, handoverPack } from "./clinical.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(HERE, "../public");
@@ -68,6 +69,24 @@ const server = http.createServer(async (req, res) => {
       if (discharge && req.method === "POST") return send(res, 200, await dischargePatient(role, decodeURIComponent(discharge[1])));
       const transfer = url.pathname.match(/^\/api\/patients\/([^/]+)\/transfer$/);
       if (transfer && req.method === "POST") return send(res, 200, await transferPatient(role, decodeURIComponent(transfer[1]), Number(body.bed)));
+
+      if (url.pathname === "/api/dashboard" && req.method === "GET") {
+        await ensureClinical(); await seedExtraPatients();
+        return send(res, 200, await dashboard(role));
+      }
+      const chart = url.pathname.match(/^\/api\/patients\/([^/]+)\/chart$/);
+      if (chart && req.method === "GET") return send(res, 200, await patientChart(role, decodeURIComponent(chart[1])));
+      const vitals = url.pathname.match(/^\/api\/patients\/([^/]+)\/vitals$/);
+      if (vitals && req.method === "POST") return send(res, 200, await recordVitals(role, decodeURIComponent(vitals[1]), body));
+      const note = url.pathname.match(/^\/api\/patients\/([^/]+)\/notes$/);
+      if (note && req.method === "POST") return send(res, 200, await addNote(role, decodeURIComponent(note[1]), body));
+      const mar = url.pathname.match(/^\/api\/mar\/(\d+)$/);
+      if (mar && req.method === "POST") return send(res, 200, await updateMar(role, Number(mar[1]), body));
+      const hand = url.pathname.match(/^\/api\/handover\/([^/]+)$/);
+      if (hand && req.method === "GET") return send(res, 200, await handoverPack(role, decodeURIComponent(hand[1])));
+      if (url.pathname === "/api/rules" && req.method === "GET") return send(res, 200, await listRules(role));
+      const rule = url.pathname.match(/^\/api\/rules\/(\d+)$/);
+      if (rule && req.method === "POST") return send(res, 200, await decideRule(role, Number(rule[1]), String(body.decision || "")));
       return send(res, 404, { error: "Unknown endpoint" });
     }
     let file = url.pathname === "/" ? "/index.html" : url.pathname;

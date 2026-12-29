@@ -1,3 +1,4 @@
+import { seedExtraPatients, ensureClinical } from "./clinical.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -292,6 +293,7 @@ async function resetDemoUnlocked() {
   const indexed = await waitKb(c, p.clinical);
   await seedSql();
   await q("DROP TABLE IF EXISTS ward_registry");
+  await q("DROP TABLE IF EXISTS ward_obs, ward_mar, ward_notes, ward_tasks, ward_rules");
   await q("INSERT INTO demo_state (key, value) VALUES ('datapacks', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(p)]);
   await stateSet("kb_indexed", indexed ? "yes" : "pending");
   await ledger("physician", "reset", "clinical", "allowed", "Synthetic case restored. Not for clinical use.");
@@ -964,7 +966,7 @@ export async function wardBoard() {
   for (const row of registry) {
     if (row.status !== "discharged" && row.bed) byBed.set(Number(row.bed), row);
   }
-  const merged = [1,2,3,4,5,6].map((bed) => {
+  const merged = [1,2,3,4,5,6,7,8,9,10,11,12].map((bed) => {
     const row = byBed.get(bed);
     const base = beds.find((b) => b.bed === bed);
     if (!row) return { bed, patient: "Free bed", mrn: "", status: "Free", chip: "stable", free: true, who: "", dx: "" };
@@ -1120,12 +1122,14 @@ function publicPatient(row: any, role: string) {
 
 export async function listPatients(role: string) {
   await ensureRegistry();
+  await ensureClinical();
+  await seedExtraPatients();
   const rows = (await q("SELECT * FROM ward_registry ORDER BY status = 'discharged', bed NULLS LAST, patient_id")).rows;
   if (role === "billing") {
     await ledger(role, "list_patients", "billing", "allowed", "Billing sees the patient registry with clinical fields locked.");
   }
   const occupied = new Set(rows.filter((r: any) => r.status !== "discharged" && r.bed).map((r: any) => Number(r.bed)));
-  const free = [1, 2, 3, 4, 5, 6].filter((b) => !occupied.has(b));
+  const free = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((b) => !occupied.has(b));
   const phase = (await stateGet("phase")) || "seeded";
   return {
     synthetic: true,
@@ -1154,7 +1158,7 @@ export async function admitPatient(role: string, body: any) {
   if (!DIAGNOSES.includes(diagnosis)) return { failed: true, error: "Choose an admitting diagnosis from the list." };
   if (!MEDS.includes(medications)) return { failed: true, error: "Choose current medicines from the list." };
   const occupied = new Set((await q("SELECT bed FROM ward_registry WHERE status <> 'discharged' AND bed IS NOT NULL")).rows.map((r: any) => Number(r.bed)));
-  const free = [1, 2, 3, 4, 5, 6].filter((b) => !occupied.has(b));
+  const free = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((b) => !occupied.has(b));
   const bed = body.bed == null || body.bed === "" ? free[0] : Number(body.bed);
   if (!bed || !free.includes(bed)) return { failed: true, error: free.length ? "That bed is not free." : "No free bed. Discharge a patient first." };
   const ids = (await q("SELECT patient_id FROM ward_registry")).rows.map((r: any) => Number(String(r.patient_id).replace("P-", "")));
@@ -1237,7 +1241,7 @@ export async function transferPatient(role: string, patientId: string, bed: numb
   if (!row) return { failed: true, error: "Unknown patient." };
   if (row.status === "discharged") return { failed: true, error: "A discharged patient cannot be transferred." };
   const target = Number(bed);
-  if (!Number.isInteger(target) || target < 1 || target > 6) return { failed: true, error: "Choose a bed from 1 to 6." };
+  if (!Number.isInteger(target) || target < 1 || target > 12) return { failed: true, error: "Choose a bed from 1 to 6." };
   if (Number(row.bed) === target) return { failed: true, error: "The patient is already in that bed." };
   const taken = (await q("SELECT patient_id FROM ward_registry WHERE bed=$1 AND status <> 'discharged'", [target])).rows[0];
   if (taken) return { failed: true, error: "Bed " + target + " is occupied." };

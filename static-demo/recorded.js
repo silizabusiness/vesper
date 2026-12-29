@@ -115,6 +115,11 @@
       { patient_id: "P-004", bed: 4, sex: "F", age: 82, diagnosis: "Post-op", admitted_at: "2027-01-10T07:40:00.000Z", attending_role: "physician", status: "Stable", medications: "none", beta_blocker: false, archived: false, rule_applied: false },
       { patient_id: "P-005", bed: 5, sex: "F", age: 71, diagnosis: "Atrial fibrillation", admitted_at: "2027-01-10T13:15:00.000Z", attending_role: "physician", status: "Pending review", medications: "metoprolol", beta_blocker: true, archived: false, rule_applied: false },
       { patient_id: "P-006", bed: 6, sex: "M", age: 58, diagnosis: "Cellulitis", admitted_at: "2027-01-09T18:30:00.000Z", attending_role: "nurse", status: "Stable", medications: "none", beta_blocker: false, archived: false, rule_applied: false },
+      { patient_id: "P-008", bed: 7, sex: "M", age: 73, diagnosis: "Pneumonia", admitted_at: "2027-01-10T17:20:00.000Z", attending_role: "physician", status: "Pending review", medications: "none", beta_blocker: false, archived: false, rule_applied: false },
+      { patient_id: "P-009", bed: 8, sex: "F", age: 66, diagnosis: "Heart failure", admitted_at: "2027-01-10T08:10:00.000Z", attending_role: "physician", status: "Stable", medications: "bisoprolol", beta_blocker: true, archived: false, rule_applied: false },
+      { patient_id: "P-010", bed: 9, sex: "M", age: 81, diagnosis: "COPD exacerbation", admitted_at: "2027-01-09T21:40:00.000Z", attending_role: "nurse", status: "Pending review", medications: "none", beta_blocker: false, archived: false, rule_applied: false },
+      { patient_id: "P-011", bed: 10, sex: "F", age: 59, diagnosis: "Cellulitis", admitted_at: "2027-01-10T14:05:00.000Z", attending_role: "nurse", status: "Stable", medications: "none", beta_blocker: false, archived: false, rule_applied: false },
+      { patient_id: "P-012", bed: 11, sex: "M", age: 70, diagnosis: "Atrial fibrillation", admitted_at: "2027-01-10T18:45:00.000Z", attending_role: "physician", status: "Stable", medications: "metoprolol", beta_blocker: true, archived: false, rule_applied: false },
     ];
   }
   function loadRegistry() {
@@ -131,7 +136,7 @@
   }
   function freeBeds(rows) {
     const occupied = new Set(rows.filter((r) => r.status !== "discharged" && r.bed).map((r) => Number(r.bed)));
-    return [1, 2, 3, 4, 5, 6].filter((b) => !occupied.has(b));
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((b) => !occupied.has(b));
   }
   function approvedPhase() {
     return phase === "promoted" || phase === "reconciled" || phase === "corrected";
@@ -169,7 +174,7 @@
     const rows = loadRegistry();
     const byBed = new Map();
     rows.forEach((r) => { if (r.status !== "discharged" && r.bed) byBed.set(Number(r.bed), r); });
-    body.beds = [1, 2, 3, 4, 5, 6].map((bed) => {
+    body.beds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((bed) => {
       const row = byBed.get(bed);
       const base = (body.beds || []).find((b) => b.bed === bed) || { bed };
       if (!row) return { bed, patient: "Free bed", mrn: "", status: "Free", chip: "stable", free: true, who: "", dx: "" };
@@ -190,6 +195,78 @@
     return body;
   }
 
+
+  const CLIN_KEY = "vesper-clinical-v1";
+  function news2(o) {
+    const rr = o.rr <= 8 ? 3 : o.rr <= 11 ? 1 : o.rr <= 20 ? 0 : o.rr <= 24 ? 2 : 3;
+    let spo2;
+    if (o.spo2_scale === 1) spo2 = o.spo2 <= 91 ? 3 : o.spo2 <= 93 ? 2 : o.spo2 <= 95 ? 1 : 0;
+    else if (o.spo2 <= 83) spo2 = 3;
+    else if (o.spo2 <= 85) spo2 = 2;
+    else if (o.spo2 <= 87) spo2 = 1;
+    else if (o.spo2 <= 92) spo2 = 0;
+    else if (o.spo2 <= 94) spo2 = 1;
+    else if (o.spo2 <= 96) spo2 = 2;
+    else spo2 = 3;
+    const oxygen = o.oxygen ? 2 : 0;
+    const sbp = o.sbp <= 90 ? 3 : o.sbp <= 100 ? 2 : o.sbp <= 110 ? 1 : o.sbp <= 219 ? 0 : 3;
+    const pulse = o.pulse <= 40 ? 3 : o.pulse <= 50 ? 1 : o.pulse <= 90 ? 0 : o.pulse <= 110 ? 1 : o.pulse <= 130 ? 2 : 3;
+    const consciousness = o.consciousness === "A" ? 0 : 3;
+    const temp = o.temp <= 35 ? 3 : o.temp <= 36 ? 1 : o.temp <= 38 ? 0 : o.temp <= 39 ? 1 : 2;
+    const parts = [rr, spo2, oxygen, sbp, pulse, consciousness, temp];
+    const total = parts.reduce((a, b) => a + b, 0);
+    const single3 = parts.some((n) => n === 3);
+    let risk = "low", colour = "green";
+    if (total >= 7) { risk = "high"; colour = "red"; }
+    else if (total >= 5) { risk = "medium"; colour = "amber"; }
+    else if (single3) { risk = "low-medium"; colour = "amber"; }
+    return { total, risk, colour };
+  }
+  function seedClinical() {
+    const raw = [
+      ["P-001","2027-01-10T22:40:00.000Z",18,96,1,false,118,51,"A",36.6],
+      ["P-001","2027-01-11T00:15:00.000Z",16,96,1,false,116,53,"A",36.5],
+      ["P-001","2027-01-11T05:10:00.000Z",16,97,1,false,120,54,"A",36.7],
+      ["P-003","2027-01-11T05:05:00.000Z",24,91,2,true,132,96,"A",37.4],
+      ["P-008","2027-01-11T04:50:00.000Z",22,94,1,true,108,104,"A",38.2],
+      ["P-010","2027-01-11T05:20:00.000Z",20,95,1,false,112,92,"C",37.1],
+    ];
+    const observations = raw.map((r, i) => {
+      const o = { rr: r[2], spo2: r[3], spo2_scale: r[4], oxygen: r[5], sbp: r[6], pulse: r[7], consciousness: r[8], temp: r[9] };
+      const s = news2(o);
+      return { id: i + 1, patient_id: r[0], observed_at: r[1], ...o, news2: s.total, risk: s.risk, colour: s.colour };
+    });
+    return {
+      observations,
+      mar: [
+        { id: 1, patient_id: "P-001", drug: "metoprolol", dose: "50 mg", due_at: "2027-01-11T07:00:00.000Z", status: "held", reason: "Resting heart rate 51 bpm, below 55 bpm" },
+        { id: 2, patient_id: "P-001", drug: "spironolactone", dose: "25 mg", due_at: "2027-01-11T07:00:00.000Z", status: "scheduled", reason: null },
+        { id: 3, patient_id: "P-005", drug: "metoprolol", dose: "25 mg", due_at: "2027-01-11T07:00:00.000Z", status: "scheduled", reason: null },
+        { id: 4, patient_id: "P-008", drug: "amoxicillin", dose: "500 mg", due_at: "2027-01-11T05:00:00.000Z", status: "scheduled", reason: null },
+      ],
+      notes: [
+        { id: 1, patient_id: "P-001", kind: "nursing", body: "Night note 23:48: resting heart rate 51 bpm. Hold metoprolol.", author_role: "nurse" },
+        { id: 2, patient_id: "P-003", kind: "medical", body: "COPD exacerbation. Target saturations 88–92% on scale 2.", author_role: "physician" },
+      ],
+      tasks: [
+        { id: 1, patient_id: "P-001", title: "Repeat resting heart rate before the morning beta-blocker", due_at: "2027-01-11T06:30:00.000Z", status: "open" },
+        { id: 2, patient_id: "P-003", title: "Review oxygen prescription", due_at: "2027-01-11T04:00:00.000Z", status: "open" },
+        { id: 3, patient_id: "P-008", title: "Antibiotics due", due_at: "2027-01-11T05:00:00.000Z", status: "open" },
+      ],
+      rules: [
+        { id: 1, rule_text: "HR < 55 on a beta-blocker: hold and flag", source: "Bed 3 · night nurse note · 23:48 · 10 Jan", status: "approved", decided_by: "physician", reused: "Bed 5 next night; new beta-blocker admissions" },
+        { id: 2, rule_text: "If NEWS2 is 7 or more, escalate to the medical team now", source: "Proposed from ward observations", status: "proposed", decided_by: null, reused: null },
+      ],
+    };
+  }
+  function loadClinical() {
+    try { const raw = localStorage.getItem(CLIN_KEY); if (raw) return JSON.parse(raw); } catch {}
+    const seeded = seedClinical();
+    localStorage.setItem(CLIN_KEY, JSON.stringify(seeded));
+    return seeded;
+  }
+  function saveClinical(data) { localStorage.setItem(CLIN_KEY, JSON.stringify(data)); }
+
   window.fetch = async function (input, opts) {
     const url = typeof input === "string" ? input : input.url;
     const u = new URL(url, location.href);
@@ -205,6 +282,7 @@
 
     if (method === "POST" && apiPath === "/api/reset") {
       localStorage.removeItem(REG_KEY);
+      localStorage.removeItem(CLIN_KEY);
       phase = "seeded";
       overlay = [];
       stableIds.clear();
@@ -282,6 +360,84 @@
       saveRegistry(rows);
       addOverlay(role, "transfer_patient", "allowed", "clinical", "Transferred synthetic " + row.patient_id + " from bed " + from + " to bed " + target + ".");
       return jsonResponse(200, { synthetic: true, patient_id: row.patient_id, from_bed: from, bed: target });
+    }
+
+
+    if (apiPath === "/api/dashboard") {
+      const clin = loadClinical();
+      const reg = loadRegistry();
+      const occupied = reg.filter((r) => r.status !== "discharged" && r.bed).length;
+      const latest = {};
+      clin.observations.forEach((o) => { latest[o.patient_id] = o; });
+      const alerts = Object.values(latest).filter((o) => o.news2 >= 5 || o.risk === "low-medium");
+      return jsonResponse(200, { synthetic: true, beds: 12, occupied, free: Math.max(0, 12 - occupied), news2_alerts: role === "billing" ? [] : alerts, overdue_meds: clin.mar.filter((m) => m.status === "scheduled" && m.due_at < "2027-01-11T06:00:00.000Z").length, overdue_tasks: clin.tasks.filter((t) => t.status === "open" && t.due_at < "2027-01-11T06:00:00.000Z").length, near_misses_prevented: clin.mar.filter((m) => m.status === "held").length });
+    }
+    const chart = apiPath.match(/^\/api\/patients\/([^/]+)\/chart$/);
+    if (chart && method === "GET") {
+      if (role === "billing") return jsonResponse(200, { denied: true, error: "Billing sees codes, not the clinical chart." });
+      const id = decodeURIComponent(chart[1]);
+      const clin = loadClinical();
+      return jsonResponse(200, { synthetic: true, patient_id: id, observations: clin.observations.filter((o) => o.patient_id === id), mar: clin.mar.filter((m) => m.patient_id === id), notes: role === "pharmacist" ? [] : clin.notes.filter((n) => n.patient_id === id), tasks: clin.tasks.filter((t) => t.patient_id === id), notes_hidden: role === "pharmacist" });
+    }
+    const vit = apiPath.match(/^\/api\/patients\/([^/]+)\/vitals$/);
+    if (vit && method === "POST") {
+      if (role !== "nurse" && role !== "physician") return jsonResponse(200, { denied: true, error: "Only nursing or medicine records observations." });
+      const body = opts && opts.body ? JSON.parse(opts.body) : {};
+      const o = { rr: Number(body.rr), spo2: Number(body.spo2), spo2_scale: Number(body.spo2_scale) === 2 ? 2 : 1, oxygen: Boolean(body.oxygen), sbp: Number(body.sbp), pulse: Number(body.pulse), consciousness: body.consciousness || "A", temp: Number(body.temp) };
+      if (![o.rr, o.spo2, o.sbp, o.pulse, o.temp].every(Number.isFinite)) return jsonResponse(200, { failed: true, error: "Enter all observations." });
+      const s = news2(o);
+      const clin = loadClinical();
+      const row = { id: clin.observations.length + 1, patient_id: decodeURIComponent(vit[1]), observed_at: new Date().toISOString(), ...o, news2: s.total, risk: s.risk, colour: s.colour };
+      clin.observations.push(row);
+      saveClinical(clin);
+      return jsonResponse(200, { synthetic: true, observation: row, news2: s });
+    }
+    const note = apiPath.match(/^\/api\/patients\/([^/]+)\/notes$/);
+    if (note && method === "POST") {
+      if (role !== "nurse" && role !== "physician") return jsonResponse(200, { denied: true, error: "Clinical notes are limited to nursing and medicine." });
+      const body = opts && opts.body ? JSON.parse(opts.body) : {};
+      if (String(body.body || "").trim().length < 8) return jsonResponse(200, { failed: true, error: "Write a note of at least 8 characters." });
+      const clin = loadClinical();
+      const row = { id: clin.notes.length + 1, patient_id: decodeURIComponent(note[1]), kind: body.kind === "medical" ? "medical" : "nursing", body: String(body.body).trim(), author_role: role };
+      clin.notes.push(row);
+      saveClinical(clin);
+      return jsonResponse(200, { synthetic: true, note: row });
+    }
+    const mar = apiPath.match(/^\/api\/mar\/(\d+)$/);
+    if (mar && method === "POST") {
+      if (role !== "nurse" && role !== "physician") return jsonResponse(200, { denied: true, error: "Only nursing or medicine records a medicine administration." });
+      const body = opts && opts.body ? JSON.parse(opts.body) : {};
+      if (!["given", "held", "refused"].includes(body.status)) return jsonResponse(200, { failed: true, error: "Choose given, held or refused." });
+      if ((body.status === "held" || body.status === "refused") && !String(body.reason || "").trim()) return jsonResponse(200, { failed: true, error: "A hold or refusal needs a reason." });
+      const clin = loadClinical();
+      const row = clin.mar.find((m) => String(m.id) === mar[1]);
+      if (!row) return jsonResponse(200, { failed: true, error: "Unknown dose." });
+      row.status = body.status;
+      row.reason = body.reason || null;
+      saveClinical(clin);
+      const rule = body.status === "held" && /metoprolol|bisoprolol|atenolol/i.test(row.drug) ? "HR < 55 on a beta-blocker: hold and flag. Cited Bed 3 · night nurse note · 23:48 · 10 Jan." : null;
+      return jsonResponse(200, { synthetic: true, id: row.id, status: row.status, rule_check: rule });
+    }
+    const hand = apiPath.match(/^\/api\/handover\/([^/]+)$/);
+    if (hand && method === "GET") {
+      if (role === "billing") return jsonResponse(200, { denied: true, error: "Handover is closed to billing." });
+      const id = decodeURIComponent(hand[1]);
+      const clin = loadClinical();
+      const obs = clin.observations.filter((o) => o.patient_id === id).slice(-1)[0];
+      return jsonResponse(200, { synthetic: true, patient_id: id, illness_severity: obs ? "Latest NEWS2 " + obs.news2 + " (" + obs.risk + ")." : "No observations recorded.", patient_summary: clin.notes.filter((n) => n.patient_id === id).map((n) => n.body).join(" ") || "No notes yet.", action_list: clin.mar.filter((m) => m.patient_id === id).map((m) => m.drug + " " + m.dose + " · " + m.status + (m.reason ? " · " + m.reason : "")), situation_awareness: clin.rules.filter((r) => r.status === "approved").map((r) => r.rule_text + " · source " + r.source), synthesis_by_receiver: "Receiver repeats back the hold and the NEWS2 escalation." });
+    }
+    if (apiPath === "/api/rules" && method === "GET") {
+      if (role === "billing") return jsonResponse(200, { denied: true, error: "Ward rules are closed to billing." });
+      return jsonResponse(200, { synthetic: true, rules: loadClinical().rules });
+    }
+    const rule = apiPath.match(/^\/api\/rules\/(\d+)$/);
+    if (rule && method === "POST") {
+      if (role !== "physician") return jsonResponse(200, { denied: true, error: "Only medicine may approve, reject or retire a ward rule." });
+      const body = opts && opts.body ? JSON.parse(opts.body) : {};
+      const clin = loadClinical();
+      const row = clin.rules.find((r) => String(r.id) === rule[1]);
+      if (row) { row.status = body.decision; row.decided_by = role; saveClinical(clin); }
+      return jsonResponse(200, { synthetic: true, rules: clin.rules });
     }
 
     const rec = lookup(phase, role, method, why);

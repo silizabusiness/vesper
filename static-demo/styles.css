@@ -1095,3 +1095,30 @@ dialog.modal-sheet::backdrop { background: rgba(16, 24, 40, 0.45); }
 .patients-local-nav { display: flex; gap: 8px; margin: 8px 0; }
 
 #view-handover:not(.on) { display: none !important; }
+.login-screen { position: fixed; inset: 0; background: #f4f6f8; z-index: 40; display: grid; place-items: center; padding: 16px; }
+.login-screen[hidden] { display: none; }
+.login-card { background: #fff; border: 1px solid #e1e5ea; border-radius: 12px; padding: 22px; width: min(460px, 100%); }
+.login-roles { display: grid; gap: 8px; margin: 14px 0; }
+.login-roles button { min-height: 44px; border: 1px solid #d0d5dd; background: #fff; border-radius: 8px; font: inherit; font-weight: 650; color: #004855; cursor: pointer; }
+.dash-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
+.dash-grid article { background: #fff; border: 1px solid #e1e5ea; border-radius: 8px; padding: 12px; display: grid; }
+.dash-grid b { font-size: 22px; color: #004855; }
+.chart-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 10px 0; }
+.chart-tabs button { border: 1px solid #e1e5ea; background: #fff; border-radius: 999px; padding: 6px 10px; font: inherit; white-space: nowrap; }
+.chart-tabs button.on { background: #004855; color: #fff; border-color: #004855; }
+.ward-card { background: #fff; border: 1px solid #e1e5ea; border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+.news { border-radius: 999px; padding: 1px 7px; font-size: 12px; font-weight: 700; }
+.news-green { background: #e8f5ee; color: #17663a; }
+.news-amber { background: #fff4e5; color: #8a4b08; }
+.news-red { background: #fef3f2; color: #b42318; }
+.spark { display: flex; align-items: flex-end; gap: 6px; height: 72px; margin: 8px 0; }
+.spark i { width: 14px; background: #004855; display: block; border-radius: 3px 3px 0 0; }
+.vitals-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.vitals-form label, #noteForm label { display: grid; gap: 4px; font-size: 13px; font-weight: 650; }
+.vitals-form input, .vitals-form select, #noteForm textarea, #noteForm select { font: inherit; border: 1px solid #d0d5dd; border-radius: 8px; padding: 8px; }
+.mar-row { border-top: 1px solid #eef1f4; padding: 8px 0; display: grid; gap: 4px; }
+.overdue { color: #b42318; font-weight: 650; }
+@media (min-width: 900px) { .dash-grid { grid-template-columns: repeat(5, 1fr); } }
+@media print { body * { visibility: hidden; } #ipassBody, #ipassBody * { visibility: visible; } #ipassBody { position: absolute; left: 0; top: 0; } }
+
+@media (max-width: 760px) { #chartBody .patient-table { display: table; } }

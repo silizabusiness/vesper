@@ -7,7 +7,7 @@
     "test": "test"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 test/policy.test.ts test/flow.test.ts test/yugabyte.test.ts test/patients.test.ts",
+    "test": "node --test --test-concurrency=1 test/policy.test.ts test/flow.test.ts test/yugabyte.test.ts test/patients.test.ts test/clinical.test.ts",
     "start": "node src/server.ts",
     "build": "tsc -p tsconfig.json"
   },

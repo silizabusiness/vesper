@@ -15,6 +15,22 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <p class="tool-label">Ward 4B · synthetic</p>
+      <h2>Sign in to Vesper</h2>
+      <p>Choose the role you are working as. Permissions are enforced on every chart, registry and memory action.</p>
+      <div class="login-roles">
+        <button type="button" data-login="nurse">Nurse</button>
+        <button type="button" data-login="physician">Doctor</button>
+        <button type="button" data-login="pharmacist">Pharmacist</button>
+        <button type="button" data-login="billing">Billing</button>
+        <button type="button" data-login="ward_manager">Ward manager</button>
+      </div>
+      <p class="patients-note">Synthetic data, not for clinical use.</p>
+    </div>
+  </div>
+
   <p class="recorded-banner">Recorded demo</p>
   <div class="grain" aria-hidden="true"></div>
   <header class="top">
@@ -45,6 +61,10 @@
   <nav class="tabs" aria-label="Views">
     <button class="tab on" data-view="handover" type="button">Handover</button>
     <button class="tab" data-view="patients" type="button"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Patients</button>
+    <button class="tab" data-view="dashboard" type="button">Dashboard</button>
+    <button class="tab" data-view="chart" type="button">Chart</button>
+    <button class="tab" data-view="ipass" type="button">Handover I-PASS</button>
+    <button class="tab" data-view="memory" type="button">Ward memory</button>
     <button class="tab" data-view="timeline" type="button">Timeline</button>
     <button class="tab" data-view="why" type="button">Why?</button>
     <button class="tab" data-view="ledger" type="button">Access ledger</button>
@@ -332,6 +352,30 @@
       <p id="patientEmpty" class="empty-state" hidden>No patients match this search.</p>
     </section>
 
+
+    <section class="view" id="view-dashboard"><div id="dashBody"><p class="muted">Loading dashboard…</p></div></section>
+    <section class="view" id="view-chart">
+      <div class="patients-head"><div><p class="tool-label">Patient chart · synthetic</p><h2>Chart</h2></div>
+        <label class="search-label">Patient <select id="chartPatient"></select></label></div>
+      <div id="chartBanner" class="patient-banner"></div>
+      <nav class="chart-tabs" id="chartTabs">
+        <button type="button" data-chart="summary" class="on">Summary</button>
+        <button type="button" data-chart="vitals">Vitals</button>
+        <button type="button" data-chart="mar">Medications</button>
+        <button type="button" data-chart="notes">Notes</button>
+        <button type="button" data-chart="tasks">Orders / tasks</button>
+        <button type="button" data-chart="timeline">Timeline</button>
+      </nav>
+      <div id="chartBody"></div>
+    </section>
+    <section class="view" id="view-ipass">
+      <div class="patients-head"><div><p class="tool-label">I-PASS · synthetic</p><h2>Handover</h2></div>
+        <label class="search-label">Patient <select id="ipassPatient"></select></label></div>
+      <div id="ipassBody"></div>
+      <button class="btn primary" id="printIpass" type="button">Print handover</button>
+    </section>
+    <section class="view" id="view-memory"><div id="memoryBody"><p class="muted">Loading ward memory…</p></div></section>
+
     <section class="view" id="view-timeline">
       <div class="panel glass">
         <div class="panel-head">
@@ -456,5 +500,6 @@
     </form>
   </dialog>
   <div id="toast" class="toast" hidden role="status"></div>
+  <script type="module" src="./clinical.js"></script>
 </body>
 </html>
