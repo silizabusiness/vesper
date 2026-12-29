@@ -971,7 +971,7 @@ export async function askMemory(role: string, question: string) {
       role,
       question: qtext,
       answer: "Billing record for synthetic patient P-001: " + items.map((i: any) => i.code + " " + i.description).join("; ") + ".",
-      source: "Billing record in YugabyteDB",
+      source: "Billing record in " + (await dbEngine()).label,
       source_time: null,
       hits: [],
     };
@@ -1313,6 +1313,9 @@ export async function dischargePatient(role: string, patientId: string) {
 
 export async function registryBeds() {
   await ensureRegistry();
+  // Reset drops ward_registry; reseed beds 7-11 here so the board never shows them free
+  // until another screen happens to reseed them.
+  await seedExtraPatients();
   return (await q("SELECT * FROM ward_registry")).rows;
 }
 

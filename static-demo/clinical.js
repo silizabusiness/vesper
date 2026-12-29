@@ -435,7 +435,7 @@ async function loadChart() {
 
   if (data.denied) {
     if (banner) banner.innerHTML = '<div class="ph-row"><div class="ph-identity"><span class="ph-id">' + esc(chartId) + '</span><span class="locked-field">Access restricted</span></div></div>';
-    body.innerHTML = '<div class="denied-box">' + ICONS.shieldOff + '<h3>Clinical chart access denied</h3><p>' + esc(data.error) + '</p><p class="muted" style="margin-top:8px">This denial has been recorded in the YugabyteDB access ledger.</p></div>';
+    body.innerHTML = '<div class="denied-box">' + ICONS.shieldOff + '<h3>Clinical chart access denied</h3><p>' + esc(data.error) + '</p><p class="muted" style="margin-top:8px">This denial has been recorded in the access ledger.</p></div>';
     return;
   }
 

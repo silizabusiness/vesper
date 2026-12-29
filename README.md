@@ -4,6 +4,10 @@
 
 **Recorded backup:** https://silizabusiness.github.io/vesper/ (static replay, with a link to the live app).
 
+**Launch video (1:32):** [vesper-launch.mp4](https://github.com/silizabusiness/vesper/releases/download/launch-video/vesper-launch.mp4) on the [GitHub Release](https://github.com/silizabusiness/vesper/releases/tag/launch-video). A copy is in [`media/vesper-launch.mp4`](media/vesper-launch.mp4).
+
+[![Vesper launch video](media/vesper-launch-thumbnail.png)](https://github.com/silizabusiness/vesper/releases/download/launch-video/vesper-launch.mp4)
+
 Vesper is a synthetic ward board where the night nurse’s note becomes an approved ward rule that the next night applies to another bed, while each role still sees only what it should.
 
 
