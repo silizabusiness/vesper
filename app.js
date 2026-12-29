@@ -779,6 +779,8 @@ wireDemoTabs();
 
 
 let boardOpen = false;
+let learnStage = 0;
+let selectedBed = 3;
 
 function chipClass(chip) {
   return "bed-chip " + (chip || "stable");
@@ -799,15 +801,52 @@ async function renderBoard() {
     '</button>'
   ).join("");
   const imp = data.impact || {};
+  let denied = imp.denied_accesses;
+  try {
+    const led = await api("/api/ledger");
+    const rows = led.rows || led.ledger || [];
+    if (Array.isArray(rows)) denied = rows.filter((r) => r.decision === "denied").length;
+  } catch {}
+  const near = (learnStage >= 1 ? 1 : 0) + (learnStage >= 3 ? 1 : 0);
   document.getElementById("impactStrip").innerHTML =
+    '<span><b>' + esc(near) + '</b> near-misses flagged</span>' +
     '<span><b>' + esc(imp.tokens_with) + '</b> vs <b>' + esc(imp.tokens_without) + '</b> context tokens (−' + esc(imp.token_reduction_pct) + '%)</span>' +
-    '<span><b>' + esc(imp.denied_accesses) + '</b> denied accesses logged</span>';
+    '<span><b>' + esc(denied) + '</b> denied accesses logged</span>';
   const learn = data.learning || {};
   document.querySelectorAll("#learnSteps li").forEach((li) => {
     const k = li.dataset.learn;
-    const on = k === "private" ? learn.private_note : k === "approved" ? learn.promoted : learn.reused;
+    const on = k === "private" ? learnStage >= 1 : k === "approved" ? learnStage >= 2 : learnStage >= 3;
     li.classList.toggle("done", !!on);
+    li.classList.toggle("current", (k === "private" && learnStage === 1) || (k === "approved" && learnStage === 2) || (k === "reuse" && learnStage === 3));
   });
+  const beds = data.beds || [];
+  if (learnStage < 3) {
+    const b5 = beds.find((b) => b.bed === 5);
+    if (b5 && b5.status === "Held med") {
+      b5.status = "Pending review";
+      b5.chip = "review";
+      b5.alert = "Awaiting night review";
+    }
+  }
+  if (learnStage < 1) {
+    const b3 = beds.find((b) => b.bed === 3);
+    if (b3 && learnStage === 0 && data.phase === "seeded") {
+      b3.status = "On the ward";
+      b3.chip = "stable";
+      b3.alert = "No night note yet";
+    }
+  }
+  grid.innerHTML = beds.map((b) =>
+    '<button type="button" class="bed" data-bed="' + b.bed + '">' +
+      '<span class="bed-no">Bed ' + b.bed + '</span>' +
+      '<b>' + esc(b.patient) + '</b>' +
+      '<small>' + esc(b.mrn) + '</small>' +
+      '<span class="' + chipClass(b.chip) + '">' + esc(b.status) + '</span>' +
+      (b.alert ? '<span class="bed-alert">' + esc(b.alert) + '</span>' : '') +
+    '</button>'
+  ).join("");
+  const btn = document.getElementById("learnBtn");
+  if (btn) btn.textContent = learnStage === 0 ? "Record the private night note" : learnStage === 1 ? "Approve and promote the rule" : learnStage === 2 ? "Apply the rule next night" : "Show ward learning again";
 }
 
 function showBoard(show) {
@@ -821,6 +860,7 @@ function showBoard(show) {
   if (back) back.hidden = show;
   if (tabs) tabs.hidden = show;
   if (clock) clock.hidden = show;
+  document.body.classList.toggle("board-open", show);
   boardOpen = show;
 }
 
@@ -830,20 +870,19 @@ function wireBoard() {
   grid.addEventListener("click", (e) => {
     const bed = e.target.closest("button[data-bed]");
     if (!bed) return;
-    if (bed.dataset.bed === "3") {
-      showBoard(false);
-      return;
+    selectedBed = Number(bed.dataset.bed);
+    showBoard(false);
+    const banner = document.getElementById("bedContext");
+    if (banner) {
+      const name = bed.querySelector("b") ? bed.querySelector("b").textContent : "";
+      const mrn = bed.querySelector("small") ? bed.querySelector("small").textContent : "";
+      if (selectedBed === 3) {
+        banner.hidden = true;
+      } else {
+        banner.hidden = false;
+        banner.textContent = "Opened from bed " + selectedBed + " · " + name + " · " + mrn + ". The recorded handover chart below is bed 3, synthetic patient A.";
+      }
     }
-    const alert = bed.querySelector(".bed-alert");
-    const status = bed.querySelector(".bed-chip");
-    let note = document.getElementById("bedNote");
-    if (!note) {
-      note = document.createElement("p");
-      note.id = "bedNote";
-      note.className = "bed-note";
-      grid.after(note);
-    }
-    note.textContent = "Bed " + bed.dataset.bed + " · " + (status ? status.textContent : "") + (alert ? " · " + alert.textContent : "") + ". Synthetic record. Bed 3 opens the handover chart.";
   });
   document.getElementById("backBoard")?.addEventListener("click", () => {
     showBoard(true);
@@ -854,17 +893,34 @@ function wireBoard() {
     btn.disabled = true;
     const cite = document.getElementById("learnCite");
     try {
-      await post("/api/reset");
-      setRole("nurse");
-      await post("/api/night/record");
-      setRole("physician");
-      await post("/api/promote");
-      const reused = await post("/api/ward/reuse");
-      if (cite) {
-        cite.hidden = false;
-        cite.textContent = reused.failed
-          ? (reused.error || "The rule could not be applied.")
-          : "Bed 5: " + reused.action + ". Rule: " + reused.rule + ". Cited: " + reused.source + ". " + (reused.cited || "");
+      if (learnStage === 0 || learnStage >= 3) {
+        await post("/api/reset");
+        setRole("nurse");
+        await post("/api/night/record");
+        learnStage = 1;
+        if (cite) {
+          cite.hidden = false;
+          cite.textContent = "Bed 3 note is private to the clinical record. It is not a ward rule yet.";
+        }
+      } else if (learnStage === 1) {
+        setRole("physician");
+        await post("/api/handover/open");
+        await post("/api/promote");
+        learnStage = 2;
+        if (cite) {
+          cite.hidden = false;
+          cite.textContent = "Rounds agent approved the note. Promoted to the ward collective memory as a rule: HR < 55 on a beta-blocker: hold and flag.";
+        }
+      } else if (learnStage === 2) {
+        setRole("nurse");
+        const reused = await post("/api/ward/reuse");
+        learnStage = 3;
+        if (cite) {
+          cite.hidden = false;
+          cite.textContent = reused.failed
+            ? (reused.error || "The rule could not be applied.")
+            : "Bed 5: " + reused.action + ". Rule: " + reused.rule + ". Cited: " + reused.source + ". " + (reused.cited || "");
+        }
       }
       await renderBoard();
       await refresh();
