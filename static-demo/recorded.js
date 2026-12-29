@@ -205,6 +205,7 @@
     else if (o.spo2 <= 85) spo2 = 2;
     else if (o.spo2 <= 87) spo2 = 1;
     else if (o.spo2 <= 92) spo2 = 0;
+    else if (!o.oxygen) spo2 = 0;
     else if (o.spo2 <= 94) spo2 = 1;
     else if (o.spo2 <= 96) spo2 = 2;
     else spo2 = 3;
@@ -377,7 +378,24 @@
       if (role === "billing") return jsonResponse(200, { denied: true, error: "Billing sees codes, not the clinical chart." });
       const id = decodeURIComponent(chart[1]);
       const clin = loadClinical();
-      return jsonResponse(200, { synthetic: true, patient_id: id, observations: clin.observations.filter((o) => o.patient_id === id), mar: clin.mar.filter((m) => m.patient_id === id), notes: role === "pharmacist" ? [] : clin.notes.filter((n) => n.patient_id === id), tasks: clin.tasks.filter((t) => t.patient_id === id), notes_hidden: role === "pharmacist" });
+      if (role === "ward_manager") return jsonResponse(200, { denied: true, error: "Ward manager sees occupancy and the access ledger, not the clinical chart.", patient_id: id, synthetic: true });
+      const person = loadRegistry().find((r) => r.patient_id === id) || {};
+      const profiles = {
+        "P-001": ["Synthetic M. Soler", "Penicillin — rash", "For resuscitation"],
+        "P-002": ["Synthetic A. Vidal", "No known allergies", "For resuscitation"],
+        "P-003": ["Synthetic J. Ferrer", "Aspirin — bronchospasm", "For resuscitation"],
+        "P-004": ["Synthetic R. Costa", "Latex — contact dermatitis", "DNACPR"],
+        "P-005": ["Synthetic L. Navarro", "No known allergies", "For resuscitation"],
+        "P-006": ["Synthetic P. Gil", "No known allergies", "For resuscitation"],
+        "P-008": ["Synthetic D. Mora", "Penicillin — anaphylaxis", "For resuscitation"],
+        "P-009": ["Synthetic C. Llopis", "No known allergies", "For resuscitation"],
+        "P-010": ["Synthetic E. Serra", "No known allergies", "DNACPR"],
+        "P-011": ["Synthetic N. Orts", "Ibuprofen — urticaria", "For resuscitation"],
+        "P-012": ["Synthetic T. Beltran", "No known allergies", "For resuscitation"],
+      };
+      const prof = profiles[id] || ["Synthetic patient", "No known allergies", "Not recorded"];
+      const header = { patient_id: id, name: prof[0], bed: person.bed ?? null, sex: person.sex ?? null, age: person.age ?? null, diagnosis: person.diagnosis ?? null, attending: person.attending_role === "physician" ? "Doctor" : person.attending_role === "nurse" ? "Nurse" : "Not recorded", allergies: prof[1], code_status: prof[2], status: person.status ?? null };
+      return jsonResponse(200, { synthetic: true, patient_id: id, header, observations: clin.observations.filter((o) => o.patient_id === id), mar: clin.mar.filter((m) => m.patient_id === id), notes: role === "pharmacist" ? [] : clin.notes.filter((n) => n.patient_id === id), tasks: clin.tasks.filter((t) => t.patient_id === id), notes_hidden: role === "pharmacist" });
     }
     const vit = apiPath.match(/^\/api\/patients\/([^/]+)\/vitals$/);
     if (vit && method === "POST") {
@@ -415,16 +433,30 @@
       row.status = body.status;
       row.reason = body.reason || null;
       saveClinical(clin);
-      const rule = body.status === "held" && /metoprolol|bisoprolol|atenolol/i.test(row.drug) ? "HR < 55 on a beta-blocker: hold and flag. Cited Bed 3 · night nurse note · 23:48 · 10 Jan." : null;
+      const approved = clin.rules.some((r) => r.status === "approved" && /beta-blocker/i.test(r.rule_text));
+      const rule = body.status === "held" && /metoprolol|bisoprolol|atenolol/i.test(row.drug) ? (approved ? "Ward rule checked: HR < 55 on a beta-blocker: hold and flag. Cited Bed 3 · night nurse note · 23:48 · 10 Jan." : "No approved beta-blocker hold rule is active. Record the clinical reason.") : null;
       return jsonResponse(200, { synthetic: true, id: row.id, status: row.status, rule_check: rule });
     }
     const hand = apiPath.match(/^\/api\/handover\/([^/]+)$/);
     if (hand && method === "GET") {
-      if (role === "billing") return jsonResponse(200, { denied: true, error: "Handover is closed to billing." });
+      if (role === "billing" || role === "ward_manager") return jsonResponse(200, { denied: true, error: "Handover is closed to this role." });
       const id = decodeURIComponent(hand[1]);
       const clin = loadClinical();
       const obs = clin.observations.filter((o) => o.patient_id === id).slice(-1)[0];
       return jsonResponse(200, { synthetic: true, patient_id: id, illness_severity: obs ? "Latest NEWS2 " + obs.news2 + " (" + obs.risk + ")." : "No observations recorded.", patient_summary: clin.notes.filter((n) => n.patient_id === id).map((n) => n.body).join(" ") || "No notes yet.", action_list: clin.mar.filter((m) => m.patient_id === id).map((m) => m.drug + " " + m.dose + " · " + m.status + (m.reason ? " · " + m.reason : "")), situation_awareness: clin.rules.filter((r) => r.status === "approved").map((r) => r.rule_text + " · source " + r.source), synthesis_by_receiver: "Receiver repeats back the hold and the NEWS2 escalation." });
+    }
+    if (apiPath === "/api/rules/ask" && method === "POST") {
+      if (role === "billing") return jsonResponse(200, { denied: true, error: "Ward rules are closed to billing." });
+      const body = opts && opts.body ? JSON.parse(opts.body) : {};
+      const qtext = String(body.question || "").trim();
+      if (qtext.length < 3) return jsonResponse(200, { failed: true, error: "Ask a question of at least 3 characters." });
+      const words = qtext.toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+      const hits = loadClinical().rules.filter((r) => {
+        const hay = (r.rule_text + " " + r.source + " " + (r.reused || "") + " " + r.status).toLowerCase();
+        return words.some((w) => hay.includes(w));
+      });
+      if (!hits.length) return jsonResponse(200, { synthetic: true, question: qtext, answer: "No ward rule matches that question.", citations: [] });
+      return jsonResponse(200, { synthetic: true, question: qtext, answer: hits.map((r) => r.rule_text + " (" + r.status + ").").join(" "), citations: hits.map((r) => ({ rule: r.rule_text, source: r.source, status: r.status, approved_by: r.decided_by, reused: r.reused })) });
     }
     if (apiPath === "/api/rules" && method === "GET") {
       if (role === "billing") return jsonResponse(200, { denied: true, error: "Ward rules are closed to billing." });
@@ -440,7 +472,8 @@
       return jsonResponse(200, { synthetic: true, rules: clin.rules });
     }
 
-    const rec = lookup(phase, role, method, why);
+    const lookupRole = role === "ward_manager" && (apiPath === "/api/ledger" || apiPath === "/api/state" || apiPath === "/api/ward") ? "nurse" : role;
+    const rec = lookup(phase, lookupRole, method, why);
     if (!rec) return jsonResponse(200, { failed: true, error: "This recorded demo has no captured response for that action." });
     const body = JSON.parse(JSON.stringify(rec.body));
 

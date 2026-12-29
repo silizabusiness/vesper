@@ -1,4 +1,4 @@
-export type Role = "nurse" | "physician" | "pharmacist" | "billing";
+export type Role = "nurse" | "physician" | "pharmacist" | "billing" | "ward_manager";
 export type Action =
   | "read_chart"
   | "record_night"
@@ -14,13 +14,14 @@ export type Action =
   | "timeline"
   | "reset";
 
-export const ROLES: Role[] = ["nurse", "physician", "pharmacist", "billing"];
+export const ROLES: Role[] = ["nurse", "physician", "pharmacist", "billing", "ward_manager"];
 
 export const AGENTS: Record<Role, string> = {
   nurse: "nurse-agent",
   physician: "physician-agent",
   pharmacist: "pharmacist-agent",
   billing: "billing-agent",
+  ward_manager: "ward-manager-agent",
 };
 
 const ALLOW: Record<Action, Role[]> = {
@@ -32,11 +33,11 @@ const ALLOW: Record<Action, Role[]> = {
   reconcile: ["physician", "pharmacist"],
   read_billing: ["billing"],
   why: ["nurse", "physician", "pharmacist"],
-  ledger: ["nurse", "physician", "pharmacist", "billing"],
+  ledger: ["nurse", "physician", "pharmacist", "billing", "ward_manager"],
   correction: ["nurse"],
   benchmark: ["nurse", "physician", "pharmacist"],
   timeline: ["nurse", "physician", "pharmacist"],
-  reset: ["nurse", "physician", "pharmacist", "billing"],
+  reset: ["nurse", "physician", "pharmacist", "billing", "ward_manager"],
 };
 
 const REASON: Record<Action, string> = {

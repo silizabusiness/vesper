@@ -23,10 +23,13 @@ function showLogin(show) {
 function applyRole(next) {
   role = next;
   sessionStorage.setItem(roleKey, role);
-  const mapped = role === "ward_manager" ? "physician" : role;
+  const mapped = role === "ward_manager" ? "" : role;
   document.querySelectorAll(".role").forEach((b) => b.classList.toggle("on", b.dataset.role === mapped));
-  const btn = document.querySelector('.role[data-role="' + mapped + '"]');
+  const btn = mapped ? document.querySelector('.role[data-role="' + mapped + '"]') : null;
   if (btn) btn.click();
+  const who = document.getElementById("signedRole");
+  if (who) who.textContent = ({ nurse: "Nurse", physician: "Doctor", pharmacist: "Pharmacist", billing: "Billing", ward_manager: "Ward manager" })[role] || role;
+  if (window.vesperSetRole) window.vesperSetRole(role);
   showLogin(false);
 }
 
@@ -34,7 +37,7 @@ document.getElementById("loginScreen")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-login]");
   if (b) applyRole(b.dataset.login);
 });
-if (role) showLogin(false);
+if (role) { showLogin(false); if (window.vesperSetRole) window.vesperSetRole(role); }
 
 function openView(name) {
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.view === name));
@@ -78,7 +81,15 @@ function renderChart() {
     body.innerHTML = '<p class="empty-state">' + esc(chartData?.error || "No chart.") + '</p>';
     return;
   }
-  banner.innerHTML = '<b>' + esc(chartId) + '</b> · synthetic · Allergies: <span class="allergy">none known</span> · Code status: not recorded';
+  const h = chartData.header || {};
+  const allergy = h.allergies || "No known allergies";
+  const allergyClass = /no known/i.test(allergy) ? "" : "allergy";
+  banner.innerHTML = '<b>' + esc(h.name || chartId) + '</b> · ' + esc(chartId) + ' · synthetic' +
+    (h.age ? ' · ' + esc(h.sex) + ', ' + esc(h.age) : '') +
+    (h.bed ? ' · Bed ' + esc(h.bed) : '') +
+    ' · Allergies: <span class="' + allergyClass + '">' + esc(allergy) + '</span>' +
+    ' · Code status: ' + esc(h.code_status || "Not recorded") +
+    ' · Attending: ' + esc(h.attending || "Not recorded");
   const obs = chartData.observations || [];
   const last = obs[obs.length - 1];
   if (chartTab === "summary") {
@@ -105,9 +116,9 @@ function renderChart() {
   } else if (chartTab === "mar") {
     body.innerHTML = '<div class="ward-card"><h3>Medicines · 5 rights</h3><p class="patients-note">Check patient, medicine, dose, route and time before recording.</p>' +
       (chartData.mar || []).map((m) => '<article class="mar-row"><b>' + esc(m.drug) + ' ' + esc(m.dose) + '</b><span>' + esc(m.status) + (m.reason ? ' · ' + esc(m.reason) : '') + '</span>' +
-        '<div class="card-actions"><button type="button" class="btn ghost" data-mar="' + m.id + '" data-status="given">Given</button>' +
-        '<button type="button" class="btn ghost" data-mar="' + m.id + '" data-status="held">Hold</button>' +
-        '<button type="button" class="btn ghost" data-mar="' + m.id + '" data-status="refused">Refused</button></div></article>').join("") +
+        (role === "nurse" || role === "physician" ? '<div class="card-actions"><button type="button" class="btn ghost" data-mar="' + m.id + '" data-status="given" data-drug="' + esc(m.drug + " " + m.dose) + '">Given</button>' +
+        '<button type="button" class="btn ghost" data-mar="' + m.id + '" data-status="held" data-drug="' + esc(m.drug + " " + m.dose) + '">Hold</button>' +
+        '<button type="button" class="btn ghost" data-mar="' + m.id + '" data-status="refused" data-drug="' + esc(m.drug + " " + m.dose) + '">Refused</button></div>' : '<p class="patients-note">Recording a dose is limited to nursing and medicine.</p>') + '</article>').join("") +
       '<p id="marMsg" class="patients-note"></p></div>';
   } else if (chartTab === "notes") {
     const notes = chartData.notes_hidden ? '<p class="empty-state">Notes are hidden for pharmacy.</p>' : ((chartData.notes || []).map((n) => '<article class="note"><b>' + esc(n.kind) + ' · ' + esc(n.author_role) + '</b><p>' + esc(n.body) + '</p></article>').join("") || '<p class="empty-state">No notes yet.</p>');
@@ -146,7 +157,15 @@ async function loadIpass() {
     '<p><b>Patient summary.</b> ' + esc(d.patient_summary) + '</p>' +
     '<p><b>Action list.</b> ' + esc((d.action_list || []).join("; ")) + '</p>' +
     '<p><b>Situation awareness.</b> ' + esc((d.situation_awareness || []).join("; ")) + '</p>' +
-    '<p><b>Synthesis by receiver.</b> ' + esc(d.synthesis_by_receiver) + '</p></article>';
+    '<p><b>Synthesis by receiver.</b> ' + esc(d.synthesis_by_receiver) + '</p>' +
+    '<button class="btn" id="exportIpass" type="button">Export I-PASS</button></article>';
+  document.getElementById("exportIpass")?.addEventListener("click", () => {
+    const text = ["I-PASS · " + d.patient_id + " · synthetic", "Illness severity: " + d.illness_severity, "Patient summary: " + d.patient_summary, "Action list: " + (d.action_list || []).join("; "), "Situation awareness: " + (d.situation_awareness || []).join("; "), "Synthesis by receiver: " + d.synthesis_by_receiver].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    a.download = "vesper-ipass-" + d.patient_id + ".txt";
+    a.click();
+  });
 }
 
 async function loadMemory() {
@@ -154,7 +173,9 @@ async function loadMemory() {
   const d = await api("/api/rules?role=" + encodeURIComponent(role || "nurse"));
   if (d.denied) { box.innerHTML = '<p class="empty-state">' + esc(d.error) + '</p>'; return; }
   const can = (role || "nurse") === "physician";
-  box.innerHTML = '<p class="tool-label">Ward memory · synthetic</p><h2>Rules learned</h2>' + (d.rules || []).map((r) => '<article class="ward-card"><b>' + esc(r.rule_text) + '</b><p>Source: ' + esc(r.source) + '</p><p>Status: ' + esc(r.status) + (r.decided_by ? ' · ' + esc(r.decided_by) : '') + '</p><p>Reused: ' + esc(r.reused || "Not reused yet") + '</p>' +
+  box.innerHTML = '<p class="tool-label">Ward memory · synthetic</p><h2>Rules learned</h2>' +
+    '<form id="askRulesForm" class="patients-tools"><label class="search-label">Ask the memory <input name="question" placeholder="beta-blocker hold"></label><button class="btn primary" type="submit">Ask</button></form><div id="askRulesResult"></div>' +
+    (d.rules || []).map((r) => '<article class="ward-card"><b>' + esc(r.rule_text) + '</b><p>Source: ' + esc(r.source) + '</p><p>Status: ' + esc(r.status) + (r.decided_by ? ' · ' + esc(r.decided_by) : '') + '</p><p>Reused: ' + esc(r.reused || "Not reused yet") + '</p>' +
     (can ? '<div class="card-actions"><button class="btn ghost" data-rule="' + r.id + '" data-decision="approved">Approve</button><button class="btn ghost" data-rule="' + r.id + '" data-decision="rejected">Reject</button><button class="btn ghost" data-rule="' + r.id + '" data-decision="retired">Retire</button></div>' : '') + '</article>').join("");
 }
 
@@ -197,18 +218,34 @@ document.getElementById("chartBody")?.addEventListener("submit", async (e) => {
   }
 });
 
-document.getElementById("chartBody")?.addEventListener("click", async (e) => {
+let pendingMar = null;
+document.getElementById("chartBody")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-mar]");
   if (!b) return;
-  let reason = "";
-  if (b.dataset.status !== "given") {
-    reason = prompt(b.dataset.status === "held" ? "Reason for hold" : "Reason for refusal") || "";
-    if (!reason) return;
+  pendingMar = { id: b.dataset.mar, status: b.dataset.status };
+  const dlg = document.getElementById("marDialog");
+  document.getElementById("marDrug").textContent = (b.dataset.drug || "Dose") + " · " + b.dataset.status + " · synthetic " + chartId;
+  document.getElementById("marFormError").textContent = "";
+  dlg.querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = false; });
+  dlg.querySelector('[name="reason"]').value = "";
+  dlg.showModal();
+});
+document.getElementById("marForm")?.addEventListener("submit", async (e) => {
+  const submitter = e.submitter;
+  if (!submitter || submitter.value === "cancel" || !pendingMar) return;
+  const form = e.target;
+  const rights = ["patient", "medicine", "dose", "route", "time"].every((n) => form.elements[n].checked);
+  const reason = form.elements.reason.value.trim();
+  if (!rights || ((pendingMar.status === "held" || pendingMar.status === "refused") && !reason)) {
+    e.preventDefault();
+    document.getElementById("marFormError").textContent = !rights ? "Confirm all five rights before recording." : "A hold or refusal needs a reason.";
+    return;
   }
-  const res = await post("/api/mar/" + b.dataset.mar, { status: b.dataset.status, reason });
+  const res = await post("/api/mar/" + pendingMar.id, { status: pendingMar.status, reason });
   await loadChart();
   const msg = document.getElementById("marMsg");
-  if (msg) msg.textContent = res.error || res.rule_check || ("Recorded " + b.dataset.status + ".");
+  if (msg) msg.textContent = res.error || res.rule_check || ("Recorded " + pendingMar.status + ".");
+  pendingMar = null;
 });
 
 document.getElementById("memoryBody")?.addEventListener("click", async (e) => {
@@ -224,4 +261,15 @@ document.getElementById("patientList")?.addEventListener("click", (e) => {
   chartId = open.dataset.open;
   openView("chart");
   loadChart();
+});
+
+document.getElementById("memoryBody")?.addEventListener("submit", async (e) => {
+  if (e.target.id !== "askRulesForm") return;
+  e.preventDefault();
+  const question = e.target.question.value;
+  const res = await post("/api/rules/ask", { question });
+  const box = document.getElementById("askRulesResult");
+  if (res.denied || res.failed || res.error) { box.innerHTML = '<p class="empty-state">' + esc(res.error || "Could not ask the memory.") + '</p>'; return; }
+  const cites = (res.citations || []).map((c) => '<li><b>' + esc(c.rule) + '</b> · ' + esc(c.source) + ' · ' + esc(c.status) + (c.approved_by ? ' · approved by ' + esc(c.approved_by) : '') + (c.reused ? ' · reused: ' + esc(c.reused) : '') + '</li>').join("");
+  box.innerHTML = '<div class="ward-card"><p>' + esc(res.answer) + '</p>' + (cites ? '<ul>' + cites + '</ul>' : '') + '</div>';
 });

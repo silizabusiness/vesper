@@ -39,3 +39,25 @@ test("chart, dashboard, rules and billing denial", async () => {
   const hand = await call("GET", "/api/handover/P-001?role=nurse");
   assert.match(hand.illness_severity, /NEWS2/);
 });
+
+test("NEWS2 scale 2 on air at 96% scores 0", () => {
+  const s = scoreNews2({ rr: 16, spo2: 96, spo2_scale: 2, oxygen: false, sbp: 120, pulse: 70, consciousness: "A", temp: 36.8 });
+  assert.equal(s.parts.spo2, 0);
+});
+
+test("ward manager cannot open the clinical chart and can read the ledger", async () => {
+  await call("GET", "/api/patients?role=nurse");
+  const chart = await call("GET", "/api/patients/P-001/chart?role=ward_manager");
+  assert.equal(chart.denied, true);
+  const ledger = await call("GET", "/api/ledger?role=ward_manager");
+  assert.ok(Array.isArray(ledger.rows));
+});
+
+test("chart header carries allergies and ask memory cites a rule", async () => {
+  const chart = await call("GET", "/api/patients/P-001/chart?role=nurse");
+  assert.match(String(chart.header?.allergies || ""), /Penicillin/);
+  const ask = await call("POST", "/api/rules/ask", { role: "nurse", question: "beta-blocker" });
+  assert.ok((ask.citations || []).length >= 1);
+  const denied = await call("POST", "/api/rules/ask", { role: "billing", question: "beta-blocker" });
+  assert.equal(denied.denied, true);
+});

@@ -7,7 +7,7 @@ import {
   readCollective, reconcile, why, listLedger, exportLedger, readArtifact, timeline,
   correctNextNight, benchmark, vaultState, Denied, ensureReady, askMemory, wardBoard, reuseWardRule, listPatients, admitPatient, dischargePatient, transferPatient,
 } from "./engine.ts";
-import { ensureClinical, seedExtraPatients, patientChart, recordVitals, updateMar, addNote, dashboard, listRules, decideRule, handoverPack } from "./clinical.ts";
+import { ensureClinical, seedExtraPatients, patientChart, recordVitals, updateMar, addNote, dashboard, listRules, decideRule, handoverPack, askRules } from "./clinical.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(HERE, "../public");
@@ -84,6 +84,7 @@ const server = http.createServer(async (req, res) => {
       if (mar && req.method === "POST") return send(res, 200, await updateMar(role, Number(mar[1]), body));
       const hand = url.pathname.match(/^\/api\/handover\/([^/]+)$/);
       if (hand && req.method === "GET") return send(res, 200, await handoverPack(role, decodeURIComponent(hand[1])));
+      if (url.pathname === "/api/rules/ask" && req.method === "POST") return send(res, 200, await askRules(role, String(body.question || "")));
       if (url.pathname === "/api/rules" && req.method === "GET") return send(res, 200, await listRules(role));
       const rule = url.pathname.match(/^\/api\/rules\/(\d+)$/);
       if (rule && req.method === "POST") return send(res, 200, await decideRule(role, Number(rule[1]), String(body.decision || "")));

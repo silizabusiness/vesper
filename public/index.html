@@ -20,6 +20,7 @@
       <p class="tool-label">Ward 4B · synthetic</p>
       <h2>Sign in to Vesper</h2>
       <p>Choose the role you are working as. Permissions are enforced on every chart, registry and memory action.</p>
+      <p class="patients-note" id="signedRole" hidden></p>
       <div class="login-roles">
         <button type="button" data-login="nurse">Nurse</button>
         <button type="button" data-login="physician">Doctor</button>
@@ -419,6 +420,11 @@
           </div>
         </div>
         <p class="muted" id="artifactNote"></p>
+        <div class="patients-tools">
+          <label class="search-label">Role <select id="ledgerRoleFilter"><option value="">All roles</option><option value="nurse">Nurse</option><option value="physician">Doctor</option><option value="pharmacist">Pharmacist</option><option value="billing">Billing</option><option value="ward_manager">Ward manager</option></select></label>
+          <label class="search-label">Patient <input id="ledgerPatientFilter" placeholder="P-001"></label>
+          <button class="btn" id="ledgerCsv" type="button">Download CSV</button>
+        </div>
         <div class="table-wrap" id="ledger"></div>
       </div>
     </section>
@@ -499,5 +505,22 @@
   </dialog>
   <div id="toast" class="toast" hidden role="status"></div>
   <script type="module" src="./clinical.js"></script>
+<dialog id="marDialog" class="modal-sheet">
+  <form method="dialog" id="marForm">
+    <h2>Five rights check</h2>
+    <p id="marDrug" class="patients-note"></p>
+    <label><input type="checkbox" name="patient"> Right patient</label>
+    <label><input type="checkbox" name="medicine"> Right medicine</label>
+    <label><input type="checkbox" name="dose"> Right dose</label>
+    <label><input type="checkbox" name="route"> Right route</label>
+    <label><input type="checkbox" name="time"> Right time</label>
+    <label>Reason, if held or refused <input name="reason" maxlength="160"></label>
+    <p id="marFormError" class="form-error"></p>
+    <div class="sheet-actions">
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn primary" id="marConfirm" value="ok" type="submit">Record dose</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

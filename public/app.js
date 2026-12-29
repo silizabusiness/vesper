@@ -1,6 +1,8 @@
 import { createVault } from "./vault.js";
 const state = { role: "nurse", data: null, view: "handover" };
-const roleLabel = { nurse: "Night nurse", physician: "Day physician", pharmacist: "Pharmacist", billing: "Billing" };
+const roleLabel = { nurse: "Night nurse", physician: "Day physician", pharmacist: "Pharmacist", billing: "Billing", ward_manager: "Ward manager" };
+window.vesperSetRole = (next) => { state.role = next; };
+window.vesperRole = () => state.role;
 
 const $ = (id) => document.getElementById(id);
 
@@ -256,9 +258,8 @@ async function loadWhy() {
 async function loadLedger() {
   try {
     const r = await api("/api/ledger?role=" + encodeURIComponent(state.role));
-    $("ledger").innerHTML = "<table><thead><tr><th>#</th><th>Role</th><th>Agent</th><th>Datapack</th><th>Action</th><th>Decision</th><th>Reason</th></tr></thead><tbody>" +
-      (r.rows || []).map((row) => "<tr><td>" + row.id + "</td><td>" + esc(row.role) + "</td><td>" + esc(row.agent_id) + "</td><td>" + esc(row.datapack) + "</td><td>" + esc(row.action) + '</td><td class="' + esc(row.decision) + '">' + esc(row.decision) + "</td><td>" + esc(row.reason) + "</td></tr>").join("") +
-      "</tbody></table>";
+    window.vesperLedgerRows = r.rows || [];
+    renderLedgerRows();
     if (r.artifacts?.length) $("artifactNote").textContent = "Last artifact hash: " + r.artifacts[0].content_hash;
   } catch (e) {
     $("ledger").innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
@@ -1105,7 +1106,7 @@ function showBanner(id) {
     ' · ' + (p.bed == null ? "Discharged" : "Bed " + p.bed) +
     ' · <span class="allergy">' + esc(allergy) + '</span> · Code status: not recorded · Attending: ' + esc(p.attending_role) +
     (p.archived ? ' · Memory archived, read-only' : '') +
-    (p.status !== "discharged" && (state.role === "nurse" || state.role === "physician") ? ' <label class="transfer-label">Transfer to <select data-transfer="' + esc(p.patient_id) + '"><option value="">Bed</option>' + [1,2,3,4,5,6].map((b) => '<option value="' + b + '">Bed ' + b + '</option>').join("") + '</select></label>' : '');
+    (p.status !== "discharged" && (state.role === "nurse" || state.role === "physician") ? ' <label class="transfer-label">Transfer to <select data-transfer="' + esc(p.patient_id) + '"><option value="">Bed</option>' + [1,2,3,4,5,6,7,8,9,10,11,12].map((b) => '<option value="' + b + '">Bed ' + b + '</option>').join("") + '</select></label>' : '');
 }
 
 async function openPatients() {
@@ -1202,3 +1203,29 @@ function wirePatients() {
   });
 }
 wirePatients();
+
+function renderLedgerRows() {
+  const roleF = document.getElementById("ledgerRoleFilter")?.value || "";
+  const patientF = (document.getElementById("ledgerPatientFilter")?.value || "").trim().toLowerCase();
+  const rows = (window.vesperLedgerRows || []).filter((row) => (!roleF || row.role === roleF) && (!patientF || String(row.reason || "").toLowerCase().includes(patientF) || String(row.datapack || "").toLowerCase().includes(patientF)));
+  const box = document.getElementById("ledger");
+  if (!box) return;
+  if (!rows.length) { box.innerHTML = '<p class="empty-state">No ledger rows match these filters.</p>'; return; }
+  box.innerHTML = "<table><thead><tr><th>#</th><th>Role</th><th>Agent</th><th>Datapack</th><th>Action</th><th>Decision</th><th>Reason</th></tr></thead><tbody>" +
+    rows.map((row) => "<tr><td>" + row.id + "</td><td>" + esc(row.role) + "</td><td>" + esc(row.agent_id) + "</td><td>" + esc(row.datapack) + "</td><td>" + esc(row.action) + '</td><td class="' + esc(row.decision) + '">' + esc(row.decision) + "</td><td>" + esc(row.reason) + "</td></tr>").join("") +
+    "</tbody></table>";
+}
+document.getElementById("ledgerRoleFilter")?.addEventListener("change", renderLedgerRows);
+document.getElementById("ledgerPatientFilter")?.addEventListener("input", renderLedgerRows);
+document.getElementById("ledgerCsv")?.addEventListener("click", () => {
+  const rows = window.vesperLedgerRows || [];
+  const roleF = document.getElementById("ledgerRoleFilter")?.value || "";
+  const patientF = (document.getElementById("ledgerPatientFilter")?.value || "").trim().toLowerCase();
+  const filtered = rows.filter((row) => (!roleF || row.role === roleF) && (!patientF || String(row.reason || "").toLowerCase().includes(patientF)));
+  const csv = ["id,role,agent,datapack,action,decision,reason"].concat(filtered.map((row) => [row.id, row.role, row.agent_id, row.datapack, row.action, row.decision, '"' + String(row.reason || "").replace(/"/g, '""') + '"'].join(","))).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "vesper-access-ledger.csv";
+  a.click();
+});

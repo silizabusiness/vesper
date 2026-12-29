@@ -27,11 +27,7 @@ function spo2Score(v: number, scale: 1 | 2, oxygen: boolean) {
   if (v <= 85) return 2;
   if (v <= 87) return 1;
   if (v <= 92) return 0;
-  if (!oxygen) {
-    if (v <= 94) return 1;
-    if (v <= 96) return 2;
-    return 3;
-  }
+  if (!oxygen) return 0;
   if (v <= 94) return 1;
   if (v <= 96) return 2;
   return 3;

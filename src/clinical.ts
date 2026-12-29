@@ -7,6 +7,38 @@ async function q(sql: string, params: unknown[] = []) {
 
 const CLINICAL = new Set(["nurse", "physician"]);
 
+const PROFILE: Record<string, { name: string; allergies: string; code_status: string }> = {
+  "P-001": { name: "Synthetic M. Soler", allergies: "Penicillin — rash", code_status: "For resuscitation" },
+  "P-002": { name: "Synthetic A. Vidal", allergies: "No known allergies", code_status: "For resuscitation" },
+  "P-003": { name: "Synthetic J. Ferrer", allergies: "Aspirin — bronchospasm", code_status: "For resuscitation" },
+  "P-004": { name: "Synthetic R. Costa", allergies: "Latex — contact dermatitis", code_status: "DNACPR" },
+  "P-005": { name: "Synthetic L. Navarro", allergies: "No known allergies", code_status: "For resuscitation" },
+  "P-006": { name: "Synthetic P. Gil", allergies: "No known allergies", code_status: "For resuscitation" },
+  "P-008": { name: "Synthetic D. Mora", allergies: "Penicillin — anaphylaxis", code_status: "For resuscitation" },
+  "P-009": { name: "Synthetic C. Llopis", allergies: "No known allergies", code_status: "For resuscitation" },
+  "P-010": { name: "Synthetic E. Serra", allergies: "No known allergies", code_status: "DNACPR" },
+  "P-011": { name: "Synthetic N. Orts", allergies: "Ibuprofen — urticaria", code_status: "For resuscitation" },
+  "P-012": { name: "Synthetic T. Beltran", allergies: "No known allergies", code_status: "For resuscitation" },
+};
+
+async function headerFor(patientId: string) {
+  const row = (await q("SELECT patient_id, bed, sex, age, diagnosis, attending_role, status FROM ward_registry WHERE patient_id=$1", [patientId])).rows[0];
+  const extra = PROFILE[patientId] || { name: "Synthetic patient", allergies: "No known allergies", code_status: "Not recorded" };
+  return {
+    patient_id: patientId,
+    name: extra.name,
+    bed: row?.bed ?? null,
+    sex: row?.sex ?? null,
+    age: row?.age ?? null,
+    diagnosis: row?.diagnosis ?? null,
+    attending: row?.attending_role === "physician" ? "Doctor" : row?.attending_role === "nurse" ? "Nurse" : (row?.attending_role || "Not recorded"),
+    allergies: extra.allergies,
+    code_status: extra.code_status,
+    status: row?.status ?? null,
+  };
+}
+
+
 async function audit(role: string, action: string, decision: "allowed" | "denied", reason: string) {
   await q(
     `INSERT INTO access_ledger (role, agent_id, datapack, action, decision, reason)
@@ -158,6 +190,10 @@ export async function patientChart(role: string, patientId: string) {
     await audit(role, "read_chart", "denied", "Billing sees codes, not clinical observations, medicines or notes.");
     return { denied: true, error: "Billing sees codes, not the clinical chart.", patient_id: patientId, synthetic: true };
   }
+  if (role === "ward_manager") {
+    await audit(role, "read_chart", "denied", "Ward manager sees occupancy and the access ledger, not the clinical chart.");
+    return { denied: true, error: "Ward manager sees occupancy and the access ledger, not the clinical chart.", patient_id: patientId, synthetic: true };
+  }
   await audit(role, "read_chart", "allowed", "Opened chart for synthetic " + patientId + ".");
   const obs = (await q("SELECT * FROM ward_obs WHERE patient_id=$1 ORDER BY observed_at", [patientId])).rows;
   const mar = (await q("SELECT * FROM ward_mar WHERE patient_id=$1 ORDER BY due_at", [patientId])).rows;
@@ -165,7 +201,8 @@ export async function patientChart(role: string, patientId: string) {
     ? []
     : (await q("SELECT * FROM ward_notes WHERE patient_id=$1 ORDER BY at", [patientId])).rows;
   const tasks = (await q("SELECT * FROM ward_tasks WHERE patient_id=$1 ORDER BY due_at", [patientId])).rows;
-  return { synthetic: true, patient_id: patientId, observations: obs, mar, notes, tasks, notes_hidden: role === "pharmacist" };
+  const header = await headerFor(patientId);
+  return { synthetic: true, patient_id: patientId, header, observations: obs, mar, notes, tasks, notes_hidden: role === "pharmacist" };
 }
 
 export async function recordVitals(role: string, patientId: string, body: any) {
@@ -204,7 +241,10 @@ export async function updateMar(role: string, id: number, body: any) {
   if (!row) return { failed: true, error: "Unknown dose." };
   let rule = null;
   if (status === "held" && /metoprolol|bisoprolol|atenolol/i.test(row.drug)) {
-    rule = "HR < 55 on a beta-blocker: hold and flag. Cited Bed 3 · night nurse note · 23:48 · 10 Jan.";
+    const approved = (await q("SELECT id FROM ward_rules WHERE status='approved' AND rule_text ILIKE '%beta-blocker%' LIMIT 1")).rows[0];
+    rule = approved
+      ? "Ward rule checked: HR < 55 on a beta-blocker: hold and flag. Cited Bed 3 · night nurse note · 23:48 · 10 Jan."
+      : "No approved beta-blocker hold rule is active. Record the clinical reason.";
   }
   await q("UPDATE ward_mar SET status=$1, reason=$2, recorded_by=$3 WHERE id=$4", [status, body.reason || null, role, id]);
   await audit(role, "mar_update", "allowed", "Recorded " + status + " for " + row.drug + " on synthetic " + row.patient_id + ".");
@@ -271,9 +311,9 @@ export async function decideRule(role: string, id: number, decision: string) {
 
 export async function handoverPack(role: string, patientId: string) {
   await ensureClinical();
-  if (role === "billing") {
-    await audit(role, "handover", "denied", "Handover is closed to billing.");
-    return { denied: true, error: "Handover is closed to billing." };
+  if (role === "billing" || role === "ward_manager") {
+    await audit(role, "handover", "denied", "Handover is closed to this role.");
+    return { denied: true, error: "Handover is closed to this role." };
   }
   const notes = (await q("SELECT * FROM ward_notes WHERE patient_id=$1 ORDER BY at", [patientId])).rows;
   const obs = (await q("SELECT * FROM ward_obs WHERE patient_id=$1 ORDER BY observed_at DESC LIMIT 1", [patientId])).rows[0] || null;
@@ -287,5 +327,31 @@ export async function handoverPack(role: string, patientId: string) {
     action_list: mar.map((m: any) => m.drug + " " + m.dose + " · " + m.status + (m.reason ? " · " + m.reason : "")),
     situation_awareness: rules.map((r: any) => r.rule_text + " · source " + r.source),
     synthesis_by_receiver: "Receiver repeats back the hold and the NEWS2 escalation.",
+  };
+}
+
+export async function askRules(role: string, question: string) {
+  await ensureClinical();
+  if (role === "billing") {
+    await audit(role, "ask_rules", "denied", "Ward rules are clinical learning and closed to billing.");
+    return { denied: true, error: "Ward rules are closed to billing." };
+  }
+  const qtext = String(question || "").trim();
+  if (qtext.length < 3) return { failed: true, error: "Ask a question of at least 3 characters." };
+  const rules = (await q("SELECT * FROM ward_rules ORDER BY id")).rows;
+  const words = qtext.toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+  const hits = rules.filter((r: any) => {
+    const hay = (r.rule_text + " " + r.source + " " + (r.reused || "") + " " + r.status).toLowerCase();
+    return words.some((w) => hay.includes(w));
+  });
+  await audit(role, "ask_rules", "allowed", "Asked the ward memory: " + qtext.slice(0, 80));
+  if (!hits.length) {
+    return { synthetic: true, question: qtext, answer: "No ward rule matches that question.", citations: [] };
+  }
+  return {
+    synthetic: true,
+    question: qtext,
+    answer: hits.map((r: any) => r.rule_text + " (" + r.status + ").").join(" "),
+    citations: hits.map((r: any) => ({ rule: r.rule_text, source: r.source, status: r.status, approved_by: r.decided_by, reused: r.reused })),
   };
 }
