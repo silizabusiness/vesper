@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vesper — governed memory for shift handover</title>
+  <link rel="icon" href="./vesper-mark.png">
+  <meta name="description" content="What the night shift learns, the day shift already knows — and each role sees only what it should.">
+  <meta property="og:title" content="Vesper — governed memory for shift handover">
+  <meta property="og:description" content="What the night shift learns, the day shift already knows — and each role sees only what it should.">
+  <meta property="og:image" content="og-image.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="og-image.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="top">
+    <div class="brand">
+      <img src="./vesper-mark.png" alt="Vesper mark: a titanium lamp lighting only the front smoked-glass card">
+      <div>
+        <p class="eyebrow">ContextCon · Patient Context, Governed</p>
+        <h1>Vesper</h1>
+        <p class="tag">What the night shift learns, the day shift already knows — and each role sees only what it should.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="badge" id="dbBadge">Database</span>
+      <span class="badge">Synthetic data · not for clinical use</span>
+      <button class="btn ghost" id="resetBtn" type="button">Reset demo</button>
+    </div>
+  </header>
+
+  <nav class="roles" aria-label="Acting role">
+    <button class="role" data-role="nurse" type="button"><span>Night nurse</span><small>Clinical + collective</small></button>
+    <button class="role" data-role="physician" type="button"><span>Day physician</span><small>Approves promotion</small></button>
+    <button class="role" data-role="pharmacist" type="button"><span>Pharmacist</span><small>Collective, not full chart</small></button>
+    <button class="role" data-role="billing" type="button"><span>Billing</span><small>Billing record only</small></button>
+  </nav>
+
+  <div class="shifts" id="shiftRail" aria-label="Shift timeline"></div>
+
+  <nav class="tabs" aria-label="Views">
+    <button class="tab on" data-view="handover" type="button">Handover</button>
+    <button class="tab" data-view="timeline" type="button">Timeline</button>
+    <button class="tab" data-view="why" type="button">Why?</button>
+    <button class="tab" data-view="ledger" type="button">Access ledger</button>
+    <button class="tab" data-view="benchmark" type="button">Benchmark</button>
+  </nav>
+
+  <main>
+    <section class="view on" id="view-handover">
+      <div class="vault-wrap glass">
+        <div class="vault-head">
+          <div>
+            <p class="kicker">Memory vault</p>
+            <h2>Four chambers, one governed light</h2>
+          </div>
+          <p class="muted" id="vaultCaption">Shards appear only after a real write, promotion, read or denial.</p>
+        </div>
+        <div class="play-row">
+          <button class="btn amber play" id="playBtn" type="button">Play the handover</button>
+          <p class="story-caption" id="storyCaption">Press Play the handover. Each step is a real action: night write, day recall, pharmacy read, billing denial.</p>
+        </div>
+        <div class="role-legend" id="roleLegend" aria-label="Who may enter each chamber">
+          <span class="legend-item nurse"><i></i>Night nurse · clinical + collective</span>
+          <span class="legend-item physician"><i></i>Day physician · approves promotion</span>
+          <span class="legend-item pharmacist"><i></i>Pharmacist · collective, not the chart</span>
+          <span class="legend-item billing"><i></i>Billing · billing record only</span>
+          <span class="legend-beam ok"><i></i>Amber beam · allowed</span>
+          <span class="legend-beam no"><i></i>Red beam · blocked</span>
+        </div>
+        <div class="vault-stage">
+          <canvas id="vaultCanvas" aria-label="Three-dimensional memory vault of the four datapacks"></canvas>
+          <div id="vaultLabels"></div>
+        </div>
+      </div>
+      <div class="stage">
+        <article class="glass patient" id="patientCard">
+          <p class="kicker">Patient</p>
+          <h2 id="patientName">P-001</h2>
+          <p class="muted" id="patientMeta">Ward 4B · synthetic</p>
+          <div class="vitals" id="vitals"></div>
+          <div class="meds" id="meds"></div>
+        </article>
+
+        <article class="glass console">
+          <div class="lamp" aria-hidden="true"><i></i></div>
+          <div class="sheets" aria-hidden="true">
+            <div class="sheet back"></div>
+            <div class="sheet mid"></div>
+            <div class="sheet front"><span>Authorized</span></div>
+            <div class="beam"></div>
+          </div>
+          <p class="kicker">Acting as <strong id="actingRole">Day physician</strong></p>
+          <h2 id="phaseTitle">The case is ready</h2>
+          <p class="lead" id="phaseLead">Reset seeds the synthetic ward. Then walk the handover.</p>
+          <div class="actions" id="actions"></div>
+          <p class="status" id="status" role="status"></p>
+        </article>
+
+        <article class="glass result" id="resultCard">
+          <p class="kicker">Result</p>
+          <div id="result"><p class="muted">Actions write to Meko and to the relational ledger. Results appear here.</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="view-timeline">
+      <div class="panel glass">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Three shifts</p>
+            <h2>What stayed, and what a later fact replaced</h2>
+          </div>
+          <button class="btn" id="timelineBtn" type="button">Load timeline</button>
+        </div>
+        <div id="timeline"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-why">
+      <div class="panel glass">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Decision trace</p>
+            <h2>Why was this decided?</h2>
+          </div>
+          <div class="inline">
+            <label for="whySelect">Decision</label>
+            <select id="whySelect"></select>
+            <button class="btn" id="whyBtn" type="button">Reconstruct</button>
+          </div>
+        </div>
+        <div id="why"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-ledger">
+      <div class="panel glass">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Governance</p>
+            <h2>Access ledger</h2>
+          </div>
+          <div class="inline">
+            <button class="btn" id="ledgerBtn" type="button">Refresh ledger</button>
+            <button class="btn amber" id="exportBtn" type="button">Export as Meko artifact</button>
+          </div>
+        </div>
+        <p class="muted" id="artifactNote"></p>
+        <div class="table-wrap" id="ledger"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-benchmark">
+      <div class="panel glass">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">Measured, not claimed</p>
+            <h2>With and without shared memory</h2>
+          </div>
+          <button class="btn amber" id="benchBtn" type="button">Run 5 comparisons</button>
+        </div>
+        <div id="bench"></div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

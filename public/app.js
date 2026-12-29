@@ -1,0 +1,440 @@
+import { createVault } from "./vault.js";
+const state = { role: "nurse", data: null, view: "handover" };
+const roleLabel = { nurse: "Night nurse", physician: "Day physician", pharmacist: "Pharmacist", billing: "Billing" };
+
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (data && data.denied) {
+    const err = new Error(data.error || "Denied");
+    err.status = 403;
+    err.data = data;
+    throw err;
+  }
+  if (data && data.failed) {
+    const err = new Error(data.error || "Request failed");
+    err.status = 400;
+    err.data = data;
+    throw err;
+  }
+  if (!res.ok) {
+    const err = new Error(data.error || "Request failed");
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+function post(path, extra = {}) {
+  return api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: state.role, ...extra }) });
+}
+
+function setStatus(text, kind) {
+  const el = $("status");
+  el.textContent = text || "";
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function actionsFor(role) {
+  const common = [
+    ["chart", "Open clinical chart", ""],
+    ["billing", "Open billing record", ""],
+  ];
+  const map = {
+    nurse: [
+      ["night", "Record night hold", "amber"],
+      ["handover", "Open handover", ""],
+      ["promote", "Attempt promotion", ""],
+      ["collective", "Read approved learning", ""],
+      ["correct", "Record next-night correction", ""],
+      ...common,
+    ],
+    physician: [
+      ["handover", "Open handover", "amber"],
+      ["promote", "Approve and promote", "amber"],
+      ["collective", "Read approved learning", ""],
+      ["reconcile", "Run reconciliation", ""],
+      ...common,
+    ],
+    pharmacist: [
+      ["collective", "Read approved learning", "amber"],
+      ["reconcile", "Run reconciliation", "amber"],
+      ["promote", "Attempt promotion", ""],
+      ...common,
+    ],
+    billing: [
+      ["billing", "Open billing record", "amber"],
+      ["chart", "Request clinical chart", "danger"],
+      ["promote", "Attempt promotion", ""],
+      ["collective", "Request approved learning", ""],
+    ],
+  };
+  return map[role];
+}
+
+function renderActions() {
+  $("actingRole").textContent = roleLabel[state.role];
+  $("actions").innerHTML = actionsFor(state.role).map(([id, label, cls]) =>
+    '<button class="btn ' + cls + '" data-act="' + id + '" type="button">' + label + "</button>"
+  ).join("");
+}
+
+function phaseCopy(phase) {
+  const map = {
+    empty: ["The case is not seeded", "Reset the demo to load the synthetic ward."],
+    seeded: ["Night shift is open", "The nurse can record the metoprolol hold as a clinical memory."],
+    night_recorded: ["Night learning is stored", "The day physician can open the handover and recall who learned it."],
+    handover_opened: ["Handover recalled", "Medicine can approve the learning and promote it."],
+    promoted: ["Learning approved", "Pharmacy can read the approved learning without the clinical chart."],
+    reconciled: ["Reconciliation complete", "Conflicts and missing INR are on the record. The next night can correct an earlier hold."],
+    corrected: ["Later correction stands", "The earlier hold is superseded by the next-night heart rate."],
+  };
+  return map[phase] || ["Handover", ""];
+}
+
+function renderPatient(data) {
+  const p = data.patient;
+  $("patientName").textContent = p ? p.patient_id : "—";
+  $("patientMeta").textContent = p ? p.ward + " · " + p.display_name : "No patient loaded";
+  if (data.role === "billing") {
+    $("vitals").innerHTML = '<p class="muted">Clinical observations are hidden for billing.</p>';
+    $("meds").innerHTML = '<p class="muted">Open the billing record to see the allowed items.</p>';
+  } else {
+  $("vitals").innerHTML = (data.observations || []).map((o) =>
+    '<div class="vital ' + (o.status === "superseded" ? "superseded" : "") + '"><span>' + esc(o.kind.replace("_", " ")) + " · " + esc(o.shift.replace("_", " ")) + '</span><b>' + esc(o.value) + " " + esc(o.unit) + "</b></div>"
+  ).join("");
+  $("meds").innerHTML = (data.medications || []).map((m) =>
+    '<div class="med"><span>' + esc(m.drug) + " · " + esc(m.dose) + '</span><b class="' + (m.status === "held" ? "held" : "") + '">' + esc(m.status) + "</b></div>"
+  ).join("");
+  }
+  const [title, lead] = phaseCopy(data.phase);
+  $("phaseTitle").textContent = title;
+  $("phaseLead").textContent = lead;
+  const order = ["night", "day", "next_night"];
+  const labels = { night: "Night · 10 Jan", day: "Day · 11 Jan", next_night: "Next night · 11 Jan" };
+  const reached = new Set((data.events || []).map((e) => e.shift));
+  $("shiftRail").innerHTML = order.map((s) =>
+    '<div class="shift ' + (reached.has(s) ? "done" : "") + '"><b>' + labels[s] + "</b>" + ([...new Set((data.events || []).filter((e) => e.shift === s).map((e) => e.title))].map(esc).join(" · ") || "Not yet") + "</div>"
+  ).join("");
+  const sel = $("whySelect");
+  const current = sel.value;
+  sel.innerHTML = (data.decisions || []).map((d) =>
+    '<option value="' + d.id + '">#' + d.id + " · " + esc(d.decision) + "</option>"
+  ).join("") || '<option value="">No decision yet</option>';
+  if ([...sel.options].some((o) => o.value === current)) sel.value = current;
+}
+
+async function refresh() {
+  state.data = await api("/api/state?role=" + encodeURIComponent(state.role));
+  renderPatient(state.data);
+  renderActions();
+  if (state.data.engine && $("dbBadge")) $("dbBadge").textContent = state.data.engine.label;
+  await syncVault("refresh");
+}
+
+function showResult(html) { $("result").innerHTML = html; }
+
+function summarize(text) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  const sentence = clean.split(/(?<=[.])\s/)[0] || clean;
+  return sentence.length > 140 ? sentence.slice(0, 137) + "…" : sentence;
+}
+
+function hitsHtml(hits) {
+  if (!hits || !hits.length) return '<p class="muted">No retrieval hits.</p>';
+  return hits.map((h) => {
+    const text = String(h.text || "");
+    const long = text.length > 180 || text.includes("Document:");
+    const head = '<span class="pill">' + esc(h.source) + (h.learned_by ? " · learned by " + esc(h.learned_by) : "") + "</span>";
+    if (!long) return '<div class="hit">' + head + "<p>" + esc(text) + "</p></div>";
+    return '<details class="hit"><summary>' + head + " " + esc(summarize(text)) + "</summary><p>" + esc(text) + "</p></details>";
+  }).join("");
+}
+
+async function runAction(act) {
+  setStatus("Working…");
+  try {
+    if (act === "night") {
+      const r = await post("/api/night/record");
+      showResult('<span class="pill">Stored in clinical memory</span><h2>Metoprolol held</h2><p>' + esc(r.memory || r.decision?.decision) + '</p><p class="muted">Learned by ' + esc(r.learned_by || "nurse-agent") + "</p>");
+      setStatus(r.already ? "The night hold was already recorded." : "Night learning saved in Meko.", "good");
+    } else if (act === "handover") {
+      const r = await post("/api/handover/open");
+      showResult('<span class="pill">Recalled · learned by ' + esc(r.learned_by) + '</span><h2>Day handover</h2><p>' + esc(r.memory?.body || "") + "</p>" + hitsHtml(r.hits));
+      setStatus("Handover recalled from shared context.", "good");
+    } else if (act === "promote") {
+      const r = await post("/api/promote");
+      showResult('<span class="pill">Promoted</span><h2>Approved learning</h2><p>' + esc(r.text) + '</p><p class="muted">Learned by ' + esc(r.learned_by) + " · approved by " + esc(r.approved_by) + "</p>");
+      setStatus(r.already ? "Already promoted." : "Promoted and shared with the collective datapack.", "good");
+    } else if (act === "collective") {
+      const r = await post("/api/collective");
+      const body = (r.approved || []).map((m) => "<p>" + esc(m.body) + "</p><p class=\"muted\">Learned by " + esc(m.learned_by) + "</p>").join("") || "<p>" + esc(r.note || "Nothing approved yet.") + "</p>";
+      showResult('<span class="pill">Collective datapack</span><h2>Approved learning</h2>' + body + hitsHtml(r.hits));
+      setStatus("Collective memory read.", "good");
+    } else if (act === "reconcile") {
+      const r = await post("/api/reconcile");
+      showResult('<span class="pill">Reconciliation</span><h2>Conflicts and gaps</h2>' + (r.findings || []).map((f) =>
+        '<div class="finding"><span class="pill">' + esc(f.type) + "</span><p><b>" + esc(f.title) + "</b></p><p>" + esc(f.detail) + "</p><p class=\"muted\">Rule: " + esc(f.rule) + "</p></div>"
+      ).join("") + '<p class="muted">Guideline cited from the knowledge base: ' + (r.guideline_cited ? "yes" : "not confirmed") + "</p>");
+      setStatus("Reconciliation finished.", "good");
+    } else if (act === "chart") {
+      const r = await post("/api/chart");
+      showResult('<span class="pill">Clinical chart</span><h2>Allowed</h2>' + (r.notes || []).map((n) => "<p>" + esc(n.author_role) + ": " + esc(n.body) + "</p>").join(""));
+      setStatus("Clinical chart opened.", "good");
+    } else if (act === "billing") {
+      const r = await post("/api/billing");
+      showResult('<span class="pill">Billing</span><h2>Billing record</h2>' + (r.items || []).map((i) => "<p>" + esc(i.code) + " · " + esc(i.description) + " · €" + esc(i.amount_eur) + "</p>").join(""));
+      setStatus("Billing record opened.", "good");
+    } else if (act === "correct") {
+      const r = await post("/api/correction");
+      showResult('<span class="pill">Next night</span><h2>Correction</h2><p>' + esc(r.memory || "The correction was already recorded.") + "</p>");
+      setStatus(r.already ? "Correction already recorded." : "Earlier hold superseded.", "good");
+    }
+    await refresh();
+    await syncVault(true);
+    const live = {
+      night: "Night nurse wrote the metoprolol hold into clinical memory.",
+      handover: "Day physician recalled what the night nurse learned.",
+      promote: "Day physician approved the learning and sent it through the promotion gate.",
+      collective: "This role read the approved learning from the collective chamber.",
+      reconcile: "Reconciliation compared the chart with the approved learning.",
+      chart: "Clinical chart opened for a role allowed to see it.",
+      billing: "Billing opened the billing record, the only record this role may see.",
+      correct: "The next night recorded a correction. The earlier hold stays in the ledger.",
+    };
+    if (live[act]) caption(live[act]);
+  } catch (e) {
+    if (e.status === 403) {
+      showResult('<span class="pill denied">Denied</span><h2>Access refused</h2><p>' + esc(e.message) + '</p><p class="muted">The denial is written to the access ledger before any clinical context is returned.</p>');
+      setStatus("Denied and logged.", "bad");
+      caption("Blocked. " + (roleLabel[state.role] || state.role) + " was refused, and the denial is in the access ledger.");
+      await refresh();
+      await syncVault(true);
+    } else {
+      showResult('<span class="pill denied">Error</span><p>' + esc(e.message) + "</p>");
+      setStatus(e.message, "bad");
+    }
+  }
+}
+
+async function loadTimeline() {
+  try {
+    const r = await api("/api/timeline?role=" + encodeURIComponent(state.role));
+    $("timeline").innerHTML = (r.events || []).map((e) =>
+      '<div class="event ' + (e.status === "superseded" ? "superseded" : "") + '"><span class="pill">' + esc(e.shift.replace("_", " ")) + " · " + esc(e.actor_role) + " · " + esc(e.status) + "</span><p><b>" + esc(e.title) + "</b></p><p>" + esc(e.detail) + "</p></div>"
+    ).join("") + "<h2 style=\"margin-top:22px\">Memories</h2>" + (r.memories || []).map((m) =>
+      '<div class="event"><span class="pill">' + esc(m.datapack) + " · " + esc(m.status) + " · learned by " + esc(m.learned_by) + "</span><p>" + esc(m.body) + "</p></div>"
+    ).join("");
+  } catch (e) {
+    $("timeline").innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
+  }
+}
+
+async function loadWhy() {
+  const id = $("whySelect").value;
+  if (!id) { $("why").innerHTML = '<p class="muted">Record a decision first.</p>'; return; }
+  try {
+    const r = await api("/api/why?role=" + encodeURIComponent(state.role) + "&id=" + encodeURIComponent(id));
+    $("why").innerHTML = '<div class="trace"><div>' + (r.reconstruction || []).map((s) =>
+      '<div class="step"><span class="pill">' + esc(s.step) + "</span><p>" + esc(s.text) + "</p></div>"
+    ).join("") + '</div><div><p class="kicker">Conversation turns</p>' + (r.turns || []).map((t) =>
+      '<div class="step"><p><b>' + esc(t.input) + "</b></p><p>" + esc(t.output) + '</p><p class="muted">' + esc(t.reasoning) + "</p></div>"
+    ).join("") + "</div></div>";
+  } catch (e) {
+    $("why").innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
+  }
+}
+
+async function loadLedger() {
+  try {
+    const r = await api("/api/ledger?role=" + encodeURIComponent(state.role));
+    $("ledger").innerHTML = "<table><thead><tr><th>#</th><th>Role</th><th>Agent</th><th>Datapack</th><th>Action</th><th>Decision</th><th>Reason</th></tr></thead><tbody>" +
+      (r.rows || []).map((row) => "<tr><td>" + row.id + "</td><td>" + esc(row.role) + "</td><td>" + esc(row.agent_id) + "</td><td>" + esc(row.datapack) + "</td><td>" + esc(row.action) + '</td><td class="' + esc(row.decision) + '">' + esc(row.decision) + "</td><td>" + esc(row.reason) + "</td></tr>").join("") +
+      "</tbody></table>";
+    if (r.artifacts?.length) $("artifactNote").textContent = "Last artifact hash: " + r.artifacts[0].content_hash;
+  } catch (e) {
+    $("ledger").innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
+  }
+}
+
+async function exportLedger() {
+  try {
+    const r = await post("/api/ledger/export");
+    $("artifactNote").textContent = "Artifact " + r.content_hash + " · read back matches: " + (r.read_back_matches ? "yes" : "no");
+    await loadLedger();
+  } catch (e) {
+    $("artifactNote").textContent = e.message;
+  }
+}
+
+async function runBench() {
+  $("bench").innerHTML = '<p class="muted">Running five real retrievals…</p>';
+  try {
+    const r = await post("/api/benchmark", { runs: 5 });
+    const summary = r.summary || [];
+    const maxTok = Math.max(1, ...summary.map((s) => Number(s.avg_tokens)));
+    $("bench").innerHTML = '<div class="bars">' + summary.map((s) => {
+      const label = s.mode === "with_shared_memory" ? "With shared memory" : "Without shared memory";
+      const w = Math.round((Number(s.avg_tokens) / maxTok) * 100);
+      return '<div class="bar-row"><span>' + label + '</span><div class="bar"><i style="width:' + w + '%"></i></div><b>' + esc(s.avg_tokens) + " tok</b></div>" +
+        '<div class="bar-row"><span>Latency</span><span class="muted">' + esc(s.avg_latency_ms) + " ms average · " + esc(s.n) + " runs</span><span></span></div>";
+    }).join("") + "</div>" +
+      "<table><thead><tr><th>Run</th><th>Without tokens</th><th>With tokens</th><th>Without ms</th><th>With ms</th><th>Turns</th><th>Hits</th></tr></thead><tbody>" +
+      (r.runs || []).map((x) => "<tr><td>" + x.run + "</td><td>" + x.without_tokens + "</td><td>" + x.with_tokens + "</td><td>" + x.without_ms + "</td><td>" + x.with_ms + "</td><td>" + x.turns + "</td><td>" + x.hits + "</td></tr>").join("") +
+      "</tbody></table><p class=\"method\">" + esc(r.method) + "</p>";
+  } catch (e) {
+    $("bench").innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
+  }
+}
+
+document.querySelectorAll(".role").forEach((b) => b.addEventListener("click", async () => {
+  state.role = b.dataset.role;
+  document.querySelectorAll(".role").forEach((x) => x.classList.toggle("on", x === b));
+  await refresh();
+  setStatus("Acting as " + roleLabel[state.role] + ".");
+}));
+
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", async () => {
+  state.view = b.dataset.view;
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + state.view));
+  if (state.view === "timeline") await loadTimeline();
+  if (state.view === "why") await refresh().then(loadWhy);
+  if (state.view === "ledger") await loadLedger();
+}));
+
+$("actions").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (btn) runAction(btn.dataset.act);
+});
+
+$("resetBtn").addEventListener("click", async () => {
+  setStatus("Resetting the synthetic case…");
+  try {
+    lastLedgerId = 0;
+    if (vault) vault.clearEvent();
+    await post("/api/reset");
+    showResult('<p class="muted">Synthetic case restored. Not for clinical use.</p>');
+    setStatus("Demo reset.", "good");
+    caption("The synthetic ward was reset. The vault starts empty.");
+    await refresh();
+  } catch (e) {
+    setStatus(e.message, "bad");
+  }
+});
+
+$("timelineBtn").addEventListener("click", loadTimeline);
+$("whyBtn").addEventListener("click", loadWhy);
+$("ledgerBtn").addEventListener("click", loadLedger);
+$("exportBtn").addEventListener("click", exportLedger);
+$("benchBtn").addEventListener("click", runBench);
+
+document.querySelector('.role[data-role="nurse"]').classList.add("on");
+refresh().catch((e) => setStatus(e.message, "bad"));
+
+let vault = null;
+let lastLedgerId = 0;
+try {
+  vault = createVault(document.getElementById("vaultCanvas"), document.getElementById("vaultLabels"));
+} catch (e) {
+  document.getElementById("vaultCaption").textContent = "The 3D vault could not start: " + e.message;
+}
+
+async function syncVault(animate) {
+  if (!vault) return;
+  const data = await api("/api/vault");
+  vault.sync(data.memories || []);
+  const rows = data.ledger || [];
+  const fresh = rows.filter((r) => Number(r.id) > lastLedgerId);
+  if (animate !== true) {
+    if (animate === false || lastLedgerId === 0) {
+      if (rows.length) lastLedgerId = Math.max(...rows.map((r) => Number(r.id)));
+    }
+    return;
+  }
+  if (rows.length) lastLedgerId = Math.max(lastLedgerId, ...rows.map((r) => Number(r.id)));
+  for (const row of fresh) {
+    const who = roleLabel[row.role] || row.role;
+    if (row.decision === "denied") {
+      document.getElementById("vaultCaption").textContent = "DENIED · ledger #" + row.id + " · " + who + " was stopped at the clinical glass.";
+      await vault.animateBlocked(row.role, row.id, row.action);
+    } else if (row.action === "memory_add" && row.decision === "allowed") {
+      document.getElementById("vaultCaption").textContent = who + " · wrote clinical memory. Ledger entry #" + row.id + ".";
+      await vault.animateWrite(row.role);
+    } else if (row.action === "memory_promote" && row.decision === "allowed") {
+      document.getElementById("vaultCaption").textContent = who + " · promoted through the gate into the collective chamber. Ledger entry #" + row.id + ".";
+      await vault.animatePromote(row.role);
+    } else if (row.action === "read_billing" && row.decision === "allowed") {
+      document.getElementById("vaultCaption").textContent = who + " · opened the billing record only. Ledger entry #" + row.id + ".";
+    } else if (row.action === "read_chart" && row.decision === "allowed") {
+      document.getElementById("vaultCaption").textContent = who + " · opened the clinical chart. Ledger entry #" + row.id + ".";
+    } else if (row.action === "read_collective" && row.decision === "allowed") {
+      document.getElementById("vaultCaption").textContent = who + " · read collective only. Ledger entry #" + row.id + ".";
+      await vault.animateCollectiveRead(row.role);
+    }
+  }
+}
+
+
+document.body.classList.add("enter");
+
+function setRole(role) {
+  state.role = role;
+  document.querySelectorAll(".role").forEach((x) => x.classList.toggle("on", x.dataset.role === role));
+}
+
+function caption(text) {
+  const el = $("storyCaption");
+  if (el) el.textContent = text;
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function playHandover() {
+  const btn = $("playBtn");
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  const steps = [
+    ["nurse", null, "1/8 · Reset the synthetic ward. The vault starts empty."],
+    ["nurse", "night", "2/8 · Night nurse writes the metoprolol hold into clinical memory."],
+    ["physician", "handover", "3/8 · Day physician opens the handover and recalls what the night nurse learned."],
+    ["nurse", "promote", "4/8 · Night nurse tries to promote. Only medicine may approve, so the attempt is denied."],
+    ["physician", "promote", "5/8 · Day physician approves the learning and sends it through the promotion gate."],
+    ["pharmacist", "collective", "6/8 · Pharmacist reads the approved learning from the collective chamber only."],
+    ["billing", "chart", "7/8 · Billing requests the clinical chart and is stopped at the clinical glass."],
+    ["billing", "billing", "8/8 · Billing opens the billing record, the only record this role may see."],
+  ];
+  try {
+    for (const [role, act, text] of steps) {
+      setRole(role);
+      caption(text);
+      if (!act) {
+        lastLedgerId = 0;
+        if (vault) vault.clearEvent();
+        await post("/api/reset");
+        await refresh();
+      } else {
+        await refresh();
+        await runAction(act);
+      }
+      caption(text);
+      await wait(1600);
+    }
+    caption("Done. Night learning reached the day shift. Pharmacy read only the approved learning. Billing was refused the chart.");
+  } catch (e) {
+    caption(e.message || "The handover could not finish.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+if ($("playBtn")) $("playBtn").addEventListener("click", playHandover);
