@@ -1122,3 +1122,15 @@ dialog.modal-sheet::backdrop { background: rgba(16, 24, 40, 0.45); }
 @media print { body * { visibility: hidden; } #ipassBody, #ipassBody * { visibility: visible; } #ipassBody { position: absolute; left: 0; top: 0; } }
 
 @media (max-width: 760px) { #chartBody .patient-table { display: table; } }
+
+body:not(.board-open) > nav.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: #f4f6f8;
+  border-bottom: 1px solid #e1e5ea;
+}
+#patientsBack { display: none; }
+.table-wrap, #ledger { overflow-x: auto; }
+
+@media (max-width: 980px) { body:not(.board-open) > nav.tabs { order: 1; } }
