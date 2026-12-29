@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   resetDemo, getState, readChart, readBilling, recordNight, openHandover, promoteLearning,
   readCollective, reconcile, why, listLedger, exportLedger, readArtifact, timeline,
-  correctNextNight, benchmark, vaultState, Denied, ensureReady,
+  correctNextNight, benchmark, vaultState, Denied, ensureReady, askMemory,
 } from "./engine.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +59,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === "/api/timeline" && req.method === "GET") return send(res, 200, await timeline(role));
       if (url.pathname === "/api/correction" && req.method === "POST") return send(res, 200, await correctNextNight(role));
       if (url.pathname === "/api/benchmark" && req.method === "POST") return send(res, 200, await benchmark(role, Number(body.runs || 5)));
+      if (url.pathname === "/api/ask" && req.method === "POST") return send(res, 200, await askMemory(role, String(body.question || "")));
       return send(res, 404, { error: "Unknown endpoint" });
     }
     let file = url.pathname === "/" ? "/index.html" : url.pathname;

@@ -137,6 +137,7 @@ async function refresh() {
   renderActions();
   if (state.data.engine && $("dbBadge")) $("dbBadge").textContent = state.data.engine.label;
   await syncVault("refresh");
+  if (typeof renderAccessChart === "function") { await renderAccessChart(); await renderAudit(); }
 }
 
 function showResult(html) { $("result").innerHTML = html; }
@@ -581,3 +582,134 @@ if (dbFoot && dbBadge) {
   syncDb();
   new MutationObserver(syncDb).observe(dbBadge, { childList: true, characterData: true, subtree: true });
 }
+
+
+const viewReasons = {
+  nurse: "Nurse sees the full chart and writes the night note.",
+  physician: "Doctor sees the full chart, including the night note.",
+  pharmacist: "Pharmacist sees medicines, potassium, and approved learning, not the clinical notes.",
+  billing: "Billing sees codes, not clinical notes.",
+};
+
+function lockRow(label) {
+  return '<div class="access-row locked"><span>' + esc(label) + '</span><b>Locked</b></div>';
+}
+function openRow(label, value) {
+  return '<div class="access-row"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
+}
+
+async function renderAccessChart() {
+  const box = $("accessChart");
+  const reason = $("roleReason");
+  if (!box) return;
+  if (reason) reason.textContent = viewReasons[state.role] || "";
+  document.querySelectorAll("#viewAs button").forEach((b) => b.classList.toggle("on", b.dataset.role === state.role));
+  const data = state.data || {};
+  const phase = data.phase || "seeded";
+  const written = phase !== "seeded" && phase !== "empty";
+  const note = written ? "23:48 · Hold metoprolol. Resting heart rate 51 bpm." : "Not written yet.";
+  const rows = [];
+  rows.push(openRow("Patient", "Synthetic patient A. · MRN P-001 · Ward 4B"));
+  if (state.role === "billing") {
+    rows.push(lockRow("Heart rate"));
+    rows.push(lockRow("Medicines"));
+    rows.push(lockRow("Night note"));
+    rows.push(lockRow("Potassium"));
+    rows.push(openRow("SYN-WARD-4B", "Ward stay, synthetic charge code"));
+    rows.push(openRow("SYN-LAB-K", "Potassium panel, synthetic charge code"));
+  } else if (state.role === "pharmacist") {
+    const k = (data.observations || []).find((o) => o.kind === "potassium");
+    rows.push(lockRow("Heart rate"));
+    (data.medications || []).forEach((m) => rows.push(openRow(m.drug + " · " + m.dose, m.status)));
+    rows.push(k ? openRow("Potassium", k.value + " " + k.unit) : lockRow("Potassium"));
+    rows.push(lockRow("Night note"));
+    const approved = (data.memories || []).filter((m) => m.datapack === "collective");
+    rows.push(approved.length ? openRow("Approved learning", approved[0].body) : openRow("Approved learning", "Not approved yet."));
+  } else {
+    (data.observations || []).forEach((o) => rows.push(openRow(o.kind.replace("_", " ") + " · " + o.shift.replace("_", " "), o.value + " " + o.unit)));
+    (data.medications || []).forEach((m) => rows.push(openRow(m.drug + " · " + m.dose, m.status)));
+    rows.push(openRow("Night note", note));
+  }
+  box.innerHTML = rows.join("");
+}
+
+function renderStakes(mode) {
+  const card = $("stakesCard");
+  if (!card) return;
+  card.dataset.mode = mode;
+  document.querySelectorAll("#stakesToggle button").forEach((b) => b.classList.toggle("on", b.dataset.stakes === mode));
+  if (mode === "without") {
+    card.innerHTML = '<p class="stakes-title">Without Vesper, the night note is lost at handover.</p><p>The night nurse held metoprolol at 23:48 because the resting heart rate was 51 bpm, below the 55 bpm hold threshold.</p><p class="near-miss">Near miss: the day team is about to give metoprolol 50 mg, and the hold is not on the handover they received.</p>';
+  } else {
+    card.innerHTML = '<p class="stakes-title">With Vesper, the night hold is on the chart at handover.</p><p>Night note, 23:48: resting heart rate 51 bpm. Metoprolol held.</p><p>Day handover: the day team sees the hold before the morning dose.</p>';
+  }
+}
+
+async function renderAudit() {
+  const box = $("auditTable");
+  if (!box) return;
+  try {
+    const r = await api("/api/ledger?role=" + encodeURIComponent(state.role));
+    const rows = r.rows || [];
+    if (!rows.length) {
+      box.innerHTML = '<p class="muted">No access recorded yet.</p>';
+      return;
+    }
+    box.innerHTML = '<table class="audit"><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Result</th></tr></thead><tbody>' +
+      rows.slice().reverse().slice(0, 12).map((row) => {
+        const when = row.at ? new Date(row.at).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", timeZone: "Europe/Madrid" }) : "—";
+        const who = roleLabel[row.role] || row.role;
+        const labels = { read_chart: "Opened clinical chart", read_billing: "Opened billing record", record_night: "Recorded night note", memory_add: "Stored night note", open_handover: "Opened handover", promote: "Approved learning", memory_promote: "Shared approved learning", read_collective: "Read approved learning", ask_memory: "Asked the memory", reset: "Reset demo", ledger: "Opened access ledger", reconcile: "Medication review", correction: "Recorded correction" };
+        const what = labels[row.action] || String(row.action || "").replace(/_/g, " ");
+        const result = row.decision === "denied" ? "Denied" : "Allowed";
+        return '<tr><td>' + esc(when) + '</td><td>' + esc(who) + '</td><td>' + esc(what) + '</td><td class="' + (row.decision === "denied" ? "denied" : "allowed") + '">' + result + "</td></tr>";
+      }).join("") + "</tbody></table>";
+  } catch (e) {
+    box.innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
+  }
+}
+
+async function askMemory(question) {
+  const box = $("askAnswer");
+  if (!box) return;
+  box.hidden = false;
+  box.className = "ask-answer";
+  box.textContent = "Checking the shared memory…";
+  try {
+    const r = await post("/api/ask", { question });
+    box.innerHTML = "<p><b>" + esc(r.answer || "") + "</b></p>" +
+      (r.source_note ? "<p>Source note: " + esc(r.source_note) + "</p>" : "") +
+      (r.source ? "<p class=\"muted\">" + esc(r.source) + (r.source_time ? " · " + esc(r.source_time) : "") + "</p>" : "");
+  } catch (e) {
+    const msg = (e.data && e.data.error) || e.message;
+    box.className = "ask-answer denied";
+    box.innerHTML = "<p><b>Access denied.</b> " + esc(msg) + "</p><p class=\"muted\">The denial is written to the access ledger.</p>";
+  }
+  await renderAudit();
+}
+
+function wireProductTools() {
+  const view = $("viewAs");
+  if (view) view.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-role]");
+    if (!btn) return;
+    setRole(btn.dataset.role);
+    await refresh();
+    await renderAccessChart();
+    await renderAudit();
+    const input = $("askInput");
+    if (input) input.value = state.role === "billing" ? "What clinical notes are on this chart?" : "Anything I should know before rounds?";
+  });
+  const stakes = $("stakesToggle");
+  if (stakes) stakes.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-stakes]");
+    if (btn) renderStakes(btn.dataset.stakes);
+  });
+  const form = $("askForm");
+  if (form) form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await askMemory($("askInput").value);
+  });
+  renderStakes("with");
+}
+wireProductTools();

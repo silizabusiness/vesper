@@ -863,6 +863,86 @@ export async function dbEngine() {
   return { engine: "PostgreSQL", version: pgv ? pgv[1] : version, api: "PostgreSQL", label: "PostgreSQL " + (pgv ? pgv[1] : "") + " · fallback", raw: version };
 }
 
+
+export async function askMemory(role: string, question: string) {
+  const qtext = String(question || "").trim() || "Anything I should know before rounds?";
+  const clinicalAsk = !/charge|billing|code|invoice/i.test(qtext);
+  if (role === "billing" && clinicalAsk) {
+    await ledger(role, "ask_memory", "clinical", "denied", "Billing sees codes, not clinical notes.");
+    return {
+      denied: true,
+      error: "Billing sees codes, not clinical notes. This question was logged.",
+      question: qtext,
+      role,
+    };
+  }
+  if (role === "billing") {
+    await gate(role, "read_billing", "billing");
+    const items = (await q("SELECT code, description, amount_eur FROM billing_items ORDER BY id")).rows;
+    return {
+      role,
+      question: qtext,
+      answer: "Billing record for synthetic patient P-001: " + items.map((i: any) => i.code + " " + i.description).join("; ") + ".",
+      source: "Billing record in YugabyteDB",
+      source_time: null,
+      hits: [],
+    };
+  }
+  const pharmacist = role === "pharmacist";
+  if (pharmacist) await gate(role, "read_collective", "collective");
+  else await gate(role, "read_chart", "clinical");
+  const phase = (await stateGet("phase")) || "seeded";
+  const packName = pharmacist ? "collective" : "clinical";
+  const stored = (await q(
+    "SELECT body, learned_by, shift, status, datapack FROM memory_records WHERE datapack=$1 ORDER BY id",
+    [packName],
+  )).rows;
+  const usable = pharmacist ? stored.filter((m: any) => m.status === "approved") : stored;
+  if (!usable.length || (!pharmacist && (phase === "seeded"))) {
+    return {
+      role,
+      question: qtext,
+      answer: pharmacist
+        ? "No approved learning is in the shared memory yet."
+        : "The night nurse has not written the night note yet.",
+      source: null,
+      source_time: null,
+      hits: [],
+    };
+  }
+  const p = await requirePacks();
+  const c = await client();
+  const conv = pharmacist
+    ? ((await stateGet("collective_conversation")) || p.collective.conv)
+    : ((await stateGet("night_conversation")) || p.clinical.conv);
+  const datapack = pharmacist ? p.collective.id : p.clinical.id;
+  const cs = await c.call("context_search", {
+    agent_id: AGENTS[role as Role],
+    conversation_id: conv,
+    datapack_id: datapack,
+    query: qtext + " metoprolol heart rate night nurse",
+    limit: 4,
+  });
+  const hits = collectHits(cs).map((h) => ({
+    source: h.source,
+    text: hitText(h),
+  })).filter((h) => h.text);
+  const note = usable[usable.length - 1];
+  const when = note.shift === "night" ? "23:48, night shift, 10 Jan" : String(note.shift || "night");
+  const answer = pharmacist
+    ? "Approved learning: " + note.body
+    : "Yes. " + note.body;
+  return {
+    role,
+    question: qtext,
+    answer,
+    source: (note.learned_by || "nurse-agent") + " · " + packName + " memory in Meko",
+    source_time: when,
+    source_note: note.body,
+    hits,
+  };
+}
+
 export async function vaultState() {
   const memories = (await q("SELECT id, datapack, learned_by, shift, body, status FROM memory_records ORDER BY id")).rows;
   const ledger = (await q("SELECT id, role, action, decision, datapack, reason FROM access_ledger ORDER BY id")).rows;

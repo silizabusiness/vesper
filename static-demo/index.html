@@ -95,7 +95,56 @@
           </li>
         </ol>
         <div class="note-fly" id="noteFly" hidden>Night note · metoprolol held</div>
-        <article class="chart-card" id="chartCard">
+<section class="product-tools" id="productTools">
+          <div class="tool-block">
+            <p class="tool-label" id="viewAsLabel">View as</p>
+            <div class="seg" role="tablist" aria-labelledby="viewAsLabel" id="viewAs">
+              <button type="button" data-role="nurse" class="on">Nurse</button>
+              <button type="button" data-role="physician">Doctor</button>
+              <button type="button" data-role="pharmacist">Pharmacist</button>
+              <button type="button" data-role="billing">Billing</button>
+            </div>
+            <p class="role-reason" id="roleReason">Nurse sees the full chart and writes the night note.</p>
+            <div class="access-chart" id="accessChart"></div>
+          </div>
+
+          <div class="tool-block">
+            <p class="tool-label" id="stakesLabel">Handover comparison</p>
+            <div class="seg" role="tablist" aria-labelledby="stakesLabel" id="stakesToggle">
+              <button type="button" data-stakes="without">Without Vesper</button>
+              <button type="button" data-stakes="with" class="on">With Vesper</button>
+            </div>
+            <div class="stakes" id="stakesCard" data-mode="with">
+              <p class="stakes-title">With Vesper, the night hold is on the chart at handover.</p>
+              <p>Night note, 23:48: resting heart rate 51 bpm. Metoprolol held.</p>
+              <p>Day handover: the day team sees the hold before the morning dose.</p>
+            </div>
+          </div>
+
+          <div class="tool-block">
+            <p class="tool-label" for="askInput">Ask the memory</p>
+            <form class="ask-form" id="askForm">
+              <input id="askInput" name="question" type="text" value="Anything I should know before rounds?" autocomplete="off">
+              <button class="btn amber" type="submit">Ask</button>
+            </form>
+            <div class="ask-answer" id="askAnswer" hidden></div>
+          </div>
+
+          <div class="tool-block">
+            <p class="tool-label">Access ledger</p>
+            <div class="table-wrap" id="auditTable"><p class="muted">Loading the access ledger…</p></div>
+          </div>
+
+          <div class="tool-block how">
+            <p class="tool-label">How it works</p>
+            <ol class="how-flow">
+              <li><b>Night note</b><span>The nurse records the hold in the clinical memory.</span></li>
+              <li><b>Shared memory</b><span>The doctor approves it. Meko keeps the memory. YugabyteDB keeps the chart and the access ledger.</span></li>
+              <li><b>Each role's view</b><span>Doctor and nurse see the chart. Pharmacy sees the approved change. Billing sees codes, and a chart request is denied and logged.</span></li>
+            </ol>
+          </div>
+        </section>
+                <article class="chart-card" id="chartCard">
           <p class="kicker">Patient chart · P-001 · Ward 4B</p>
           <p class="chart-line"><span>Heart rate</span><b>51 bpm</b></p>
           <p class="chart-line"><span>Metoprolol 50 mg</span><b id="metoprololState">On the list</b></p>
@@ -125,6 +174,7 @@
           </article>
         </div>
       </section>
+
       <details class="under-hood">
         <summary>Under the hood: the memory vault</summary>
       <div class="vault-wrap glass">
