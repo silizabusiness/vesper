@@ -51,31 +51,53 @@
 
 
   <section class="ward-board" id="wardBoard">
-    <div class="board-head">
+    <div class="board-brand">
+      <img src="./vesper-mark.png" alt="">
       <div>
-        <p class="tool-label">Nurse station · Ward 4B</p>
-        <h2>Ward board</h2>
+        <p class="board-name">Vesper</p>
+        <p class="board-pitch">Your ward remembers what the night shift learned. Each role sees only what it should.</p>
       </div>
-      <span class="chip warn">Synthetic data, not for clinical use</span>
     </div>
-    <div class="impact-strip" id="impactStrip"></div>
-    <div class="bed-grid" id="bedGrid"></div>
-    <section class="learn-panel" id="learnPanel">
-      <p class="tool-label">Ward learning</p>
-      <div class="agent-row" id="agentRow">
-        <span>Night nurse agent</span>
-        <span>Rounds agent</span>
-        <span>Pharmacy agent</span>
-        <span>Billing agent</span>
+    <button class="btn primary board-play" id="learnBtn" type="button">Play one night on Ward 4B</button>
+    <div class="impact-strip" id="impactStrip" hidden></div>
+    <div class="board-main">
+      <div class="board-beds">
+        <div class="board-head">
+          <div>
+            <p class="tool-label">Nurse station · Ward 4B</p>
+            <h2>Ward board</h2>
+          </div>
+          <span class="chip warn">Synthetic data, not for clinical use</span>
+        </div>
+        <div class="bed-grid" id="bedGrid"></div>
       </div>
-      <ol class="learn-steps" id="learnSteps">
-        <li data-learn="private"><b>Bed 3 · private note</b><span>Night nurse agent records: resting heart rate 51 bpm, hold metoprolol.</span></li>
-        <li data-learn="approved"><b>Rounds agent approves</b><span>The note is promoted to the ward collective memory as a rule: HR &lt; 55 on a beta-blocker: hold and flag.</span></li>
-        <li data-learn="reuse"><b>Next night · bed 5</b><span>Night nurse agent applies the rule and cites the bed 3 note.</span></li>
-      </ol>
-      <button class="btn amber" id="learnBtn" type="button">Show ward learning</button>
-      <p class="learn-cite" id="learnCite" hidden></p>
-    </section>
+      <section class="learn-panel" id="learnPanel">
+        <p class="tool-label">Ward learning</p>
+        <div class="agent-row" id="agentRow">
+          <span data-agent="night"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Night nurse agent</span>
+          <span data-agent="rounds"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg>Rounds agent</span>
+          <span data-agent="pharmacy"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>Pharmacy agent</span>
+          <span data-agent="billing"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>Billing agent</span>
+        </div>
+        <ol class="learn-steps" id="learnSteps">
+          <li data-learn="private"><b>Bed 3 · private note</b><span>Night nurse agent records: resting heart rate 51 bpm, hold metoprolol.</span></li>
+          <li data-learn="approved"><b>Rounds agent approves</b><span>The note becomes a ward rule: HR &lt; 55 on a beta-blocker: hold and flag.</span></li>
+          <li data-learn="billing"><b>Billing agent</b><span>Tries to open the clinical chart. Access denied and logged.</span></li>
+          <li data-learn="reuse"><b>Next night · bed 5</b><span>Night nurse agent applies the rule and cites the bed 3 note.</span></li>
+        </ol>
+        <article class="rule-card" id="ruleCard" hidden>
+          <p class="tool-label">Rule learned</p>
+          <h3>HR &lt; 55 on a beta-blocker: hold and flag</h3>
+          <dl>
+            <div><dt>Source</dt><dd>Bed 3 · night note · 23:48</dd></div>
+            <div><dt>Approved by</dt><dd>Rounds agent</dd></div>
+            <div><dt>Applied to</dt><dd>Bed 5, next night</dd></div>
+          </dl>
+          <button class="linkish" id="viewSourceNote" type="button">View source note</button>
+        </article>
+        <p class="learn-cite" id="learnCite" hidden></p>
+      </section>
+    </div>
   </section>
   <button class="btn ghost back-board" id="backBoard" type="button" hidden>Back to ward board</button>
   <p class="bed-context" id="bedContext" hidden></p>

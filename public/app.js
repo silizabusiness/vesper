@@ -510,7 +510,7 @@ function caption(text) {
   }
 }
 
-function wait(ms) {
+function boardPause(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -546,7 +546,7 @@ async function playHandover() {
       caption(text);
       const storyStep = !act ? "reset" : act === "night" ? "night" : act === "handover" ? "day" : (role === "nurse" && act === "promote") ? "nurseTry" : act === "promote" ? "approved" : act === "collective" ? "pharmacy" : act === "chart" ? "billing" : "receipt";
       setStory(storyStep);
-      await wait(1600);
+      await boardPause(1600);
     }
     caption("Done. The day doctor knew the night note. Pharmacy saw only the approved change. Billing was refused.");
     setStory("done");
@@ -781,9 +781,52 @@ wireDemoTabs();
 let boardOpen = false;
 let learnStage = 0;
 let selectedBed = 3;
+let activeAgent = "";
+let billingDenied = false;
+let pulseBed = 0;
+let playToken = 0;
+
+const bedProfile = {
+  1: { who: "F, 64", dx: "Pneumonia, resolving", mrn: "P-002" },
+  2: { who: "M, 69", dx: "COPD", mrn: "P-003" },
+  3: { who: "M, 78", dx: "Heart failure", mrn: "P-001" },
+  4: { who: "F, 82", dx: "Post-op day 2", mrn: "P-004" },
+  5: { who: "F, 71", dx: "AF on metoprolol", mrn: "P-005" },
+  6: { who: "M, 58", dx: "Cellulitis", mrn: "P-006" },
+};
+
+const iconAlert = '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+const iconClock = '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>';
+const iconCheck = '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
 function chipClass(chip) {
   return "bed-chip " + (chip || "stable");
+}
+function chipIcon(chip) {
+  if (chip === "held") return iconAlert;
+  if (chip === "review") return iconClock;
+  return iconCheck;
+}
+
+function setAgent(name) {
+  activeAgent = name;
+  document.querySelectorAll("#agentRow [data-agent]").forEach((el) => {
+    el.classList.toggle("on", el.dataset.agent === name);
+  });
+}
+
+function animateImpact(near, denied, tokensWith, tokensWithout, pct) {
+  const strip = document.getElementById("impactStrip");
+  if (!strip) return;
+  strip.hidden = false;
+  const bits = [];
+  if (near > 0) bits.push('<span><b>' + near + '</b> near-miss' + (near === 1 ? '' : 'es') + ' flagged</span>');
+  bits.push('<span><b>' + tokensWith + '</b> vs <b>' + tokensWithout + '</b> context tokens (−' + pct + '%)</span>');
+  if (denied > 0) bits.push('<span><b>' + denied + '</b> denied access' + (denied === 1 ? '' : 'es') + ' logged</span>');
+  strip.innerHTML = bits.join('');
+  strip.classList.remove('rise');
+  void strip.offsetWidth;
+  strip.classList.add('rise');
 }
 
 async function renderBoard() {
@@ -791,34 +834,6 @@ async function renderBoard() {
   if (!board) return;
   const data = await api("/api/ward");
   const grid = document.getElementById("bedGrid");
-  grid.innerHTML = (data.beds || []).map((b) =>
-    '<button type="button" class="bed" data-bed="' + b.bed + '">' +
-      '<span class="bed-no">Bed ' + b.bed + '</span>' +
-      '<b>' + esc(b.patient) + '</b>' +
-      '<small>' + esc(b.mrn) + '</small>' +
-      '<span class="' + chipClass(b.chip) + '">' + esc(b.status) + '</span>' +
-      (b.alert ? '<span class="bed-alert">' + esc(b.alert) + '</span>' : '') +
-    '</button>'
-  ).join("");
-  const imp = data.impact || {};
-  let denied = imp.denied_accesses;
-  try {
-    const led = await api("/api/ledger");
-    const rows = led.rows || led.ledger || [];
-    if (Array.isArray(rows)) denied = rows.filter((r) => r.decision === "denied").length;
-  } catch {}
-  const near = (learnStage >= 1 ? 1 : 0) + (learnStage >= 3 ? 1 : 0);
-  document.getElementById("impactStrip").innerHTML =
-    '<span><b>' + esc(near) + '</b> near-misses flagged</span>' +
-    '<span><b>' + esc(imp.tokens_with) + '</b> vs <b>' + esc(imp.tokens_without) + '</b> context tokens (−' + esc(imp.token_reduction_pct) + '%)</span>' +
-    '<span><b>' + esc(denied) + '</b> denied accesses logged</span>';
-  const learn = data.learning || {};
-  document.querySelectorAll("#learnSteps li").forEach((li) => {
-    const k = li.dataset.learn;
-    const on = k === "private" ? learnStage >= 1 : k === "approved" ? learnStage >= 2 : learnStage >= 3;
-    li.classList.toggle("done", !!on);
-    li.classList.toggle("current", (k === "private" && learnStage === 1) || (k === "approved" && learnStage === 2) || (k === "reuse" && learnStage === 3));
-  });
   const beds = data.beds || [];
   if (learnStage < 3) {
     const b5 = beds.find((b) => b.bed === 5);
@@ -830,23 +845,50 @@ async function renderBoard() {
   }
   if (learnStage < 1) {
     const b3 = beds.find((b) => b.bed === 3);
-    if (b3 && learnStage === 0 && data.phase === "seeded") {
-      b3.status = "On the ward";
+    if (b3) {
+      b3.status = "Stable";
       b3.chip = "stable";
       b3.alert = "No night note yet";
     }
   }
-  grid.innerHTML = beds.map((b) =>
-    '<button type="button" class="bed" data-bed="' + b.bed + '">' +
-      '<span class="bed-no">Bed ' + b.bed + '</span>' +
-      '<b>' + esc(b.patient) + '</b>' +
-      '<small>' + esc(b.mrn) + '</small>' +
-      '<span class="' + chipClass(b.chip) + '">' + esc(b.status) + '</span>' +
+  grid.innerHTML = beds.map((b) => {
+    const p = bedProfile[b.bed] || { who: "", dx: b.patient, mrn: b.mrn };
+    const pulse = pulseBed === b.bed ? " pulse" : "";
+    return '<button type="button" class="bed' + pulse + '" data-bed="' + b.bed + '">' +
+      '<span class="bed-no">Bed ' + b.bed + ' · ' + esc(p.who) + ' · ' + esc(p.dx) + '</span>' +
+      '<span class="bed-id"><small>' + esc(p.mrn) + '</small><em>synthetic</em></span>' +
+      '<span class="' + chipClass(b.chip) + '">' + chipIcon(b.chip) + esc(b.status) + '</span>' +
       (b.alert ? '<span class="bed-alert">' + esc(b.alert) + '</span>' : '') +
-    '</button>'
-  ).join("");
+    '</button>';
+  }).join("");
+
+  const imp = data.impact || {};
+  let denied = 0;
+  try {
+    const led = await api("/api/ledger");
+    const rows = led.rows || led.ledger || [];
+    if (Array.isArray(rows)) denied = rows.filter((r) => r.decision === "denied").length;
+  } catch {}
+  if (billingDenied && denied < 1) denied = 1;
+  const near = (learnStage >= 1 ? 1 : 0) + (learnStage >= 3 ? 1 : 0);
+  const strip = document.getElementById("impactStrip");
+  if (learnStage === 0 && !billingDenied) {
+    strip.hidden = true;
+    strip.innerHTML = "";
+  } else {
+    animateImpact(near, denied, imp.tokens_with, imp.tokens_without, imp.token_reduction_pct);
+  }
+
+  document.querySelectorAll("#learnSteps li").forEach((li) => {
+    const k = li.dataset.learn;
+    const on = k === "private" ? learnStage >= 1 : k === "approved" ? learnStage >= 2 : k === "billing" ? billingDenied : learnStage >= 3;
+    li.classList.toggle("done", !!on);
+  });
+  setAgent(activeAgent);
+  const card = document.getElementById("ruleCard");
+  if (card) card.hidden = learnStage < 3;
   const btn = document.getElementById("learnBtn");
-  if (btn) btn.textContent = learnStage === 0 ? "Record the private night note" : learnStage === 1 ? "Approve and promote the rule" : learnStage === 2 ? "Apply the rule next night" : "Show ward learning again";
+  if (btn && !btn.disabled) btn.textContent = learnStage >= 3 ? "Play one night on Ward 4B again" : "Play one night on Ward 4B";
 }
 
 function showBoard(show) {
@@ -864,75 +906,107 @@ function showBoard(show) {
   boardOpen = show;
 }
 
+function openBed(bedNo) {
+  selectedBed = bedNo;
+  showBoard(false);
+  const banner = document.getElementById("bedContext");
+  if (!banner) return;
+  if (selectedBed === 3) {
+    banner.hidden = true;
+  } else {
+    const p = bedProfile[selectedBed];
+    banner.hidden = false;
+    banner.textContent = "Opened from bed " + selectedBed + (p ? " · " + p.who + " · " + p.dx + " · " + p.mrn : "") + ". The recorded handover chart below is bed 3, synthetic patient A.";
+  }
+}
+
+async function playNight() {
+  const btn = document.getElementById("learnBtn");
+  const token = ++playToken;
+  btn.disabled = true;
+  btn.textContent = "Playing one night on Ward 4B";
+  const cite = document.getElementById("learnCite");
+  if (cite) cite.hidden = true;
+  try {
+    learnStage = 0;
+    billingDenied = false;
+    pulseBed = 0;
+    setAgent("");
+    await post("/api/reset");
+    setRole("nurse");
+    await renderBoard();
+    await boardPause(500);
+    if (token !== playToken) return;
+
+    await post("/api/night/record");
+    learnStage = 1;
+    pulseBed = 3;
+    setAgent("night");
+    await renderBoard();
+    await boardPause(1400);
+    if (token !== playToken) return;
+
+    setRole("billing");
+    try {
+      await post("/api/chart");
+    } catch (e) {
+      if (!(e.data && e.data.denied)) throw e;
+      billingDenied = true;
+    }
+    setAgent("billing");
+    await renderBoard();
+    await boardPause(1200);
+    if (token !== playToken) return;
+
+    setRole("physician");
+    await post("/api/handover/open");
+    await post("/api/promote");
+    learnStage = 2;
+    pulseBed = 0;
+    setAgent("rounds");
+    await renderBoard();
+    await boardPause(1200);
+    if (token !== playToken) return;
+
+    setRole("pharmacist");
+    try { await post("/api/collective"); } catch {}
+    setAgent("pharmacy");
+    await renderBoard();
+    await boardPause(1100);
+    if (token !== playToken) return;
+
+    setRole("nurse");
+    await post("/api/ward/reuse");
+    learnStage = 3;
+    pulseBed = 5;
+    setAgent("night");
+    await renderBoard();
+    await refresh();
+  } catch (e) {
+    if (cite) {
+      cite.hidden = false;
+      cite.textContent = e.message;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = learnStage >= 3 ? "Play one night on Ward 4B again" : "Play one night on Ward 4B";
+  }
+}
+
 function wireBoard() {
   const grid = document.getElementById("bedGrid");
   if (!grid) return;
   grid.addEventListener("click", (e) => {
     const bed = e.target.closest("button[data-bed]");
     if (!bed) return;
-    selectedBed = Number(bed.dataset.bed);
-    showBoard(false);
-    const banner = document.getElementById("bedContext");
-    if (banner) {
-      const name = bed.querySelector("b") ? bed.querySelector("b").textContent : "";
-      const mrn = bed.querySelector("small") ? bed.querySelector("small").textContent : "";
-      if (selectedBed === 3) {
-        banner.hidden = true;
-      } else {
-        banner.hidden = false;
-        banner.textContent = "Opened from bed " + selectedBed + " · " + name + " · " + mrn + ". The recorded handover chart below is bed 3, synthetic patient A.";
-      }
-    }
+    openBed(Number(bed.dataset.bed));
   });
   document.getElementById("backBoard")?.addEventListener("click", () => {
     showBoard(true);
     renderBoard().catch(() => {});
   });
-  document.getElementById("learnBtn")?.addEventListener("click", async () => {
-    const btn = document.getElementById("learnBtn");
-    btn.disabled = true;
-    const cite = document.getElementById("learnCite");
-    try {
-      if (learnStage === 0 || learnStage >= 3) {
-        await post("/api/reset");
-        setRole("nurse");
-        await post("/api/night/record");
-        learnStage = 1;
-        if (cite) {
-          cite.hidden = false;
-          cite.textContent = "Bed 3 note is private to the clinical record. It is not a ward rule yet.";
-        }
-      } else if (learnStage === 1) {
-        setRole("physician");
-        await post("/api/handover/open");
-        await post("/api/promote");
-        learnStage = 2;
-        if (cite) {
-          cite.hidden = false;
-          cite.textContent = "Rounds agent approved the note. Promoted to the ward collective memory as a rule: HR < 55 on a beta-blocker: hold and flag.";
-        }
-      } else if (learnStage === 2) {
-        setRole("nurse");
-        const reused = await post("/api/ward/reuse");
-        learnStage = 3;
-        if (cite) {
-          cite.hidden = false;
-          cite.textContent = reused.failed
-            ? (reused.error || "The rule could not be applied.")
-            : "Bed 5: " + reused.action + ". Rule: " + reused.rule + ". Cited: " + reused.source + ". " + (reused.cited || "");
-        }
-      }
-      await renderBoard();
-      await refresh();
-    } catch (e) {
-      if (cite) {
-        cite.hidden = false;
-        cite.textContent = e.message;
-      }
-    } finally {
-      btn.disabled = false;
-    }
-  });
+  document.getElementById("viewSourceNote")?.addEventListener("click", () => openBed(3));
+  document.getElementById("learnBtn")?.addEventListener("click", () => { playNight(); });
   showBoard(true);
   renderBoard().catch((e) => {
     const grid = document.getElementById("bedGrid");
