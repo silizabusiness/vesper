@@ -50,10 +50,47 @@
     <button class="tab" data-view="benchmark" type="button">Benchmark</button>
   </nav>
 
+
+  <section class="ward-board" id="wardBoard">
+    <div class="board-head">
+      <div>
+        <p class="tool-label">Nurse station · Ward 4B</p>
+        <h2>Ward board</h2>
+      </div>
+      <span class="chip warn">Synthetic data, not for clinical use</span>
+    </div>
+    <div class="impact-strip" id="impactStrip"></div>
+    <div class="bed-grid" id="bedGrid"></div>
+    <section class="learn-panel" id="learnPanel">
+      <p class="tool-label">Ward learning</p>
+      <div class="agent-row" id="agentRow">
+        <span>Night nurse agent</span>
+        <span>Rounds agent</span>
+        <span>Pharmacy agent</span>
+        <span>Billing agent</span>
+      </div>
+      <ol class="learn-steps" id="learnSteps">
+        <li data-learn="private"><b>Bed 3 · private note</b><span>Night nurse agent records: resting heart rate 51 bpm, hold metoprolol.</span></li>
+        <li data-learn="approved"><b>Rounds agent approves</b><span>The note is promoted to the ward collective memory as a rule: HR &lt; 55 on a beta-blocker: hold and flag.</span></li>
+        <li data-learn="reuse"><b>Next night · bed 5</b><span>Night nurse agent applies the rule and cites the bed 3 note.</span></li>
+      </ol>
+      <button class="btn amber" id="learnBtn" type="button">Show ward learning</button>
+      <p class="learn-cite" id="learnCite" hidden></p>
+    </section>
+  </section>
+  <button class="btn ghost back-board" id="backBoard" type="button" hidden>Back to ward board</button>
   <main>
     <section class="view on" id="view-handover">
 
-      <section class="ward-story" id="wardStory" data-step="idle" aria-label="Ward handover story">
+      <nav class="demo-tabs" id="demoTabs" aria-label="Demo sections">
+        <button type="button" data-tab="handover" class="on">Handover</button>
+        <button type="button" data-tab="view">View as</button>
+        <button type="button" data-tab="stakes">Without / With</button>
+      </nav>
+      <p class="now-clock" id="nowClock">Now: 22:00 · before the night note</p>
+
+
+      <section class="ward-story" id="wardStory" data-demo-panel="handover" data-step="idle" aria-label="Ward handover story">
         <div class="play-row">
           <button class="btn amber play" id="playBtn" type="button">Play the handover</button>
           <p class="story-caption" id="storyCaption">Play runs the recorded handover, step by step.</p>
@@ -95,55 +132,7 @@
           </li>
         </ol>
         <div class="note-fly" id="noteFly" hidden>Night note · metoprolol held</div>
-<section class="product-tools" id="productTools">
-          <div class="tool-block">
-            <p class="tool-label" id="viewAsLabel">View as</p>
-            <div class="seg" role="tablist" aria-labelledby="viewAsLabel" id="viewAs">
-              <button type="button" data-role="nurse" class="on">Nurse</button>
-              <button type="button" data-role="physician">Doctor</button>
-              <button type="button" data-role="pharmacist">Pharmacist</button>
-              <button type="button" data-role="billing">Billing</button>
-            </div>
-            <p class="role-reason" id="roleReason">Nurse sees the full chart and writes the night note.</p>
-            <div class="access-chart" id="accessChart"></div>
-          </div>
 
-          <div class="tool-block">
-            <p class="tool-label" id="stakesLabel">Handover comparison</p>
-            <div class="seg" role="tablist" aria-labelledby="stakesLabel" id="stakesToggle">
-              <button type="button" data-stakes="without">Without Vesper</button>
-              <button type="button" data-stakes="with" class="on">With Vesper</button>
-            </div>
-            <div class="stakes" id="stakesCard" data-mode="with">
-              <p class="stakes-title">With Vesper, the night hold is on the chart at handover.</p>
-              <p>Night note, 23:48: resting heart rate 51 bpm. Metoprolol held.</p>
-              <p>Day handover: the day team sees the hold before the morning dose.</p>
-            </div>
-          </div>
-
-          <div class="tool-block">
-            <p class="tool-label" for="askInput">Ask the memory</p>
-            <form class="ask-form" id="askForm">
-              <input id="askInput" name="question" type="text" value="Anything I should know before rounds?" autocomplete="off">
-              <button class="btn amber" type="submit">Ask</button>
-            </form>
-            <div class="ask-answer" id="askAnswer" hidden></div>
-          </div>
-
-          <div class="tool-block">
-            <p class="tool-label">Access ledger</p>
-            <div class="table-wrap" id="auditTable"><p class="muted">Loading the access ledger…</p></div>
-          </div>
-
-          <div class="tool-block how">
-            <p class="tool-label">How it works</p>
-            <ol class="how-flow">
-              <li><b>Night note</b><span>The nurse records the hold in the clinical memory.</span></li>
-              <li><b>Shared memory</b><span>The doctor approves it. Meko keeps the memory. YugabyteDB keeps the chart and the access ledger.</span></li>
-              <li><b>Each role's view</b><span>Doctor and nurse see the chart. Pharmacy sees the approved change. Billing sees codes, and a chart request is denied and logged.</span></li>
-            </ol>
-          </div>
-        </section>
                 <article class="chart-card" id="chartCard">
           <p class="kicker">Patient chart · P-001 · Ward 4B</p>
           <p class="chart-line"><span>Heart rate</span><b>51 bpm</b></p>
@@ -175,6 +164,55 @@
         </div>
       </section>
 
+<section class="product-tools" id="productTools">
+          <div class="tool-block" data-demo-panel="view">
+            <p class="tool-label" id="viewAsLabel">View as</p>
+            <div class="seg" role="tablist" aria-labelledby="viewAsLabel" id="viewAs">
+              <button type="button" data-role="nurse" class="on"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Nurse</button>
+              <button type="button" data-role="physician"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg>Doctor</button>
+              <button type="button" data-role="pharmacist"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>Pharmacist</button>
+              <button type="button" data-role="billing"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>Billing</button>
+            </div>
+            <p class="role-reason" id="roleReason">Nurse sees the full chart and writes the night note.</p>
+            <div class="access-chart" id="accessChart"></div>
+          </div>
+
+          <div class="tool-block" data-demo-panel="stakes">
+            <p class="tool-label" id="stakesLabel">Handover comparison</p>
+            <div class="seg" role="tablist" aria-labelledby="stakesLabel" id="stakesToggle">
+              <button type="button" data-stakes="without">Without Vesper</button>
+              <button type="button" data-stakes="with" class="on">With Vesper</button>
+            </div>
+            <div class="stakes" id="stakesCard" data-mode="with">
+              <p class="stakes-title">With Vesper, the night hold is on the chart at handover.</p>
+              <p>Night note, 23:48: resting heart rate 51 bpm. Metoprolol held.</p>
+              <p>Day handover: the day team sees the hold before the morning dose.</p>
+            </div>
+          </div>
+
+          <div class="tool-block" data-demo-panel="below">
+            <p class="tool-label" for="askInput">Ask the memory</p>
+            <form class="ask-form" id="askForm">
+              <input id="askInput" name="question" type="text" value="Anything I should know before rounds?" autocomplete="off">
+              <button class="btn amber" type="submit">Ask</button>
+            </form>
+            <div class="ask-answer" id="askAnswer" hidden></div>
+          </div>
+
+          <div class="tool-block" data-demo-panel="below">
+            <p class="tool-label">Access ledger</p>
+            <div class="table-wrap" id="auditTable"><p class="muted">Loading the access ledger…</p></div>
+          </div>
+
+          <div class="tool-block how" data-demo-panel="below">
+            <p class="tool-label">How it works</p>
+            <ol class="how-flow">
+              <li><b>Night note</b><span>The nurse records the hold in the clinical memory.</span></li>
+              <li><b>Shared memory</b><span>The doctor approves it. Meko keeps the memory. YugabyteDB keeps the chart and the access ledger.</span></li>
+              <li><b>Each role's view</b><span>Doctor and nurse see the chart. Pharmacy sees the approved change. Billing sees codes, and a chart request is denied and logged.</span></li>
+            </ol>
+          </div>
+        </section>
       <details class="under-hood">
         <summary>Under the hood: the memory vault</summary>
       <div class="vault-wrap glass">
@@ -254,6 +292,7 @@
         <div id="timeline"></div>
       </div>
     </section>
+
 
     <section class="view" id="view-why">
       <div class="panel glass">

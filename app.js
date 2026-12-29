@@ -453,6 +453,9 @@ function setStory(step) {
   const story = document.getElementById("wardStory");
   if (!story) return;
   story.dataset.step = step;
+  if (typeof updateClock === "function") updateClock();
+  const stakesCard = document.getElementById("stakesCard");
+  if (stakesCard && typeof renderStakes === "function") renderStakes(stakesCard.dataset.mode || "with");
   const live = document.getElementById("storyLive");
   if (live) live.textContent = storyCopy[step] || storyCopy.idle;
   const chartNote = document.getElementById("chartNote");
@@ -592,7 +595,7 @@ const viewReasons = {
 };
 
 function lockRow(label) {
-  return '<div class="access-row locked"><span>' + esc(label) + '</span><b>Locked</b></div>';
+  return '<div class="access-row locked"><span>' + esc(label) + '</span><b><svg class="lucide lock-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Locked</b></div>';
 }
 function openRow(label, value) {
   return '<div class="access-row"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
@@ -606,7 +609,7 @@ async function renderAccessChart() {
   document.querySelectorAll("#viewAs button").forEach((b) => b.classList.toggle("on", b.dataset.role === state.role));
   const data = state.data || {};
   const phase = data.phase || "seeded";
-  const written = phase !== "seeded" && phase !== "empty";
+  const written = currentMoment() !== "22:00";
   const note = written ? "23:48 · Hold metoprolol. Resting heart rate 51 bpm." : "Not written yet.";
   const rows = [];
   rows.push(openRow("Patient", "Synthetic patient A. · MRN P-001 · Ward 4B"));
@@ -618,19 +621,21 @@ async function renderAccessChart() {
     rows.push(openRow("SYN-WARD-4B", "Ward stay, synthetic charge code"));
     rows.push(openRow("SYN-LAB-K", "Potassium panel, synthetic charge code"));
   } else if (state.role === "pharmacist") {
-    const k = (data.observations || []).find((o) => o.kind === "potassium");
+    const k = visibleObservations(data.observations, currentMoment()).find((o) => o.kind === "potassium");
     rows.push(lockRow("Heart rate"));
-    (data.medications || []).forEach((m) => rows.push(openRow(m.drug + " · " + m.dose, m.status)));
+    (data.medications || []).forEach((m) => rows.push(openRow(m.drug + " · " + m.dose, m.drug === "metoprolol" && currentMoment() === "22:00" ? "active" : m.status)));
     rows.push(k ? openRow("Potassium", k.value + " " + k.unit) : lockRow("Potassium"));
     rows.push(lockRow("Night note"));
     const approved = (data.memories || []).filter((m) => m.datapack === "collective");
     rows.push(approved.length ? openRow("Approved learning", approved[0].body) : openRow("Approved learning", "Not approved yet."));
   } else {
-    (data.observations || []).forEach((o) => rows.push(openRow(o.kind.replace("_", " ") + " · " + o.shift.replace("_", " "), o.value + " " + o.unit)));
-    (data.medications || []).forEach((m) => rows.push(openRow(m.drug + " · " + m.dose, m.status)));
+    visibleObservations(data.observations, currentMoment()).forEach((o) => rows.push(openRow(o.kind.replace("_", " ") + " · " + obsTime(o.observed_at), o.value + " " + o.unit)));
+    if (currentMoment() === "22:00") rows.push(openRow("Observations", "No overnight readings yet"));
+    (data.medications || []).forEach((m) => rows.push(openRow(m.drug + " · " + m.dose, m.drug === "metoprolol" && currentMoment() === "22:00" ? "active" : m.status)));
     rows.push(openRow("Night note", note));
   }
   box.innerHTML = rows.join("");
+  updateClock();
 }
 
 function renderStakes(mode) {
@@ -638,8 +643,19 @@ function renderStakes(mode) {
   if (!card) return;
   card.dataset.mode = mode;
   document.querySelectorAll("#stakesToggle button").forEach((b) => b.classList.toggle("on", b.dataset.stakes === mode));
+  const moment = currentMoment();
+  if (moment === "22:00") {
+    card.innerHTML = '<p class="stakes-title">Now 22:00, before the night note.</p><p>Metoprolol is still active. The night note has not been written yet.</p><p>The comparison between a lost note and a kept note starts after 23:48.</p>';
+    updateClock();
+    return;
+  }
+  if (moment === "23:48") {
+    card.innerHTML = '<p class="stakes-title">Now 23:48. The night note is written.</p><p>Night nurse: resting heart rate 51 bpm, hold metoprolol.</p><p>The day handover has not happened yet.</p>';
+    updateClock();
+    return;
+  }
   if (mode === "without") {
-    card.innerHTML = '<p class="stakes-title">Without Vesper, the night note is lost at handover.</p><p>The night nurse held metoprolol at 23:48 because the resting heart rate was 51 bpm, below the 55 bpm hold threshold.</p><p class="near-miss">Near miss: the day team is about to give metoprolol 50 mg, and the hold is not on the handover they received.</p>';
+    card.innerHTML = '<p class="stakes-title">Without Vesper, the night note is lost at handover.</p><p>The night nurse held metoprolol at 23:48 because the resting heart rate was 51 bpm, below the 55 bpm hold threshold.</p><p class="near-miss"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span><b>Near miss:</b> the day team is about to give metoprolol 50 mg, and the hold is not on the handover they received.</span></p>';
   } else {
     card.innerHTML = '<p class="stakes-title">With Vesper, the night hold is on the chart at handover.</p><p>Night note, 23:48: resting heart rate 51 bpm. Metoprolol held.</p><p>Day handover: the day team sees the hold before the morning dose.</p>';
   }
@@ -661,8 +677,9 @@ async function renderAudit() {
         const who = roleLabel[row.role] || row.role;
         const labels = { read_chart: "Opened clinical chart", read_billing: "Opened billing record", record_night: "Recorded night note", memory_add: "Stored night note", open_handover: "Opened handover", promote: "Approved learning", memory_promote: "Shared approved learning", read_collective: "Read approved learning", ask_memory: "Asked the memory", reset: "Reset demo", ledger: "Opened access ledger", reconcile: "Medication review", correction: "Recorded correction" };
         const what = labels[row.action] || String(row.action || "").replace(/_/g, " ");
-        const result = row.decision === "denied" ? "Denied" : "Allowed";
-        return '<tr><td>' + esc(when) + '</td><td>' + esc(who) + '</td><td>' + esc(what) + '</td><td class="' + (row.decision === "denied" ? "denied" : "allowed") + '">' + result + "</td></tr>";
+        const denied = row.decision === "denied";
+        const result = '<span class="badge-result ' + (denied ? "denied" : "allowed") + '">' + (denied ? "Denied" : "Allowed") + "</span>";
+        return '<tr><td>' + esc(when) + '</td><td>' + esc(who) + '</td><td>' + esc(what) + '</td><td>' + result + "</td></tr>";
       }).join("") + "</tbody></table>";
   } catch (e) {
     box.innerHTML = '<p class="status bad">' + esc(e.message) + "</p>";
@@ -713,3 +730,157 @@ function wireProductTools() {
   renderStakes("with");
 }
 wireProductTools();
+
+function currentMoment() {
+  const phase = (state.data && state.data.phase) || "seeded";
+  const step = (document.getElementById("wardStory") || {}).dataset?.step || "idle";
+  if (step === "night") return "23:48";
+  if (["day", "nurseTry", "approved", "pharmacy", "billing", "receipt", "done"].includes(step)) return "07:00";
+  if (phase === "seeded" || phase === "empty" || step === "reset") return "22:00";
+  if (phase === "night_recorded") return "23:48";
+  return "07:00";
+}
+
+function obsTime(iso) {
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+}
+
+function visibleObservations(list, moment) {
+  return (list || []).filter((o) => {
+    const hm = obsTime(o.observed_at);
+    if (moment === "22:00") return false;
+    if (moment === "23:48") return hm <= "23:48" && String(o.observed_at).startsWith("2027-01-10");
+    return o.shift !== "next_night";
+  });
+}
+
+function updateClock() {
+  const el = document.getElementById("nowClock");
+  if (!el) return;
+  const m = currentMoment();
+  const label = m === "22:00" ? "Now: 22:00 · before the night note" : m === "23:48" ? "Now: 23:48 · night note written" : "Now: 07:00 · day handover";
+  el.textContent = label;
+  el.dataset.moment = m;
+}
+
+function wireDemoTabs() {
+  const tabs = document.getElementById("demoTabs");
+  if (!tabs) return;
+  const root = document.getElementById("view-handover");
+  tabs.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-tab]");
+    if (!btn) return;
+    root.dataset.demoTab = btn.dataset.tab;
+    tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
+  });
+  root.dataset.demoTab = "handover";
+}
+wireDemoTabs();
+
+
+let boardOpen = false;
+
+function chipClass(chip) {
+  return "bed-chip " + (chip || "stable");
+}
+
+async function renderBoard() {
+  const board = document.getElementById("wardBoard");
+  if (!board) return;
+  const data = await api("/api/ward");
+  const grid = document.getElementById("bedGrid");
+  grid.innerHTML = (data.beds || []).map((b) =>
+    '<button type="button" class="bed" data-bed="' + b.bed + '">' +
+      '<span class="bed-no">Bed ' + b.bed + '</span>' +
+      '<b>' + esc(b.patient) + '</b>' +
+      '<small>' + esc(b.mrn) + '</small>' +
+      '<span class="' + chipClass(b.chip) + '">' + esc(b.status) + '</span>' +
+      (b.alert ? '<span class="bed-alert">' + esc(b.alert) + '</span>' : '') +
+    '</button>'
+  ).join("");
+  const imp = data.impact || {};
+  document.getElementById("impactStrip").innerHTML =
+    '<span><b>' + esc(imp.tokens_with) + '</b> vs <b>' + esc(imp.tokens_without) + '</b> context tokens (−' + esc(imp.token_reduction_pct) + '%)</span>' +
+    '<span><b>' + esc(imp.denied_accesses) + '</b> denied accesses logged</span>';
+  const learn = data.learning || {};
+  document.querySelectorAll("#learnSteps li").forEach((li) => {
+    const k = li.dataset.learn;
+    const on = k === "private" ? learn.private_note : k === "approved" ? learn.promoted : learn.reused;
+    li.classList.toggle("done", !!on);
+  });
+}
+
+function showBoard(show) {
+  const board = document.getElementById("wardBoard");
+  const main = document.querySelector("main");
+  const back = document.getElementById("backBoard");
+  const tabs = document.getElementById("demoTabs");
+  const clock = document.getElementById("nowClock");
+  if (board) board.hidden = !show;
+  if (main) main.hidden = show;
+  if (back) back.hidden = show;
+  if (tabs) tabs.hidden = show;
+  if (clock) clock.hidden = show;
+  boardOpen = show;
+}
+
+function wireBoard() {
+  const grid = document.getElementById("bedGrid");
+  if (!grid) return;
+  grid.addEventListener("click", (e) => {
+    const bed = e.target.closest("button[data-bed]");
+    if (!bed) return;
+    if (bed.dataset.bed === "3") {
+      showBoard(false);
+      return;
+    }
+    const alert = bed.querySelector(".bed-alert");
+    const status = bed.querySelector(".bed-chip");
+    let note = document.getElementById("bedNote");
+    if (!note) {
+      note = document.createElement("p");
+      note.id = "bedNote";
+      note.className = "bed-note";
+      grid.after(note);
+    }
+    note.textContent = "Bed " + bed.dataset.bed + " · " + (status ? status.textContent : "") + (alert ? " · " + alert.textContent : "") + ". Synthetic record. Bed 3 opens the handover chart.";
+  });
+  document.getElementById("backBoard")?.addEventListener("click", () => {
+    showBoard(true);
+    renderBoard().catch(() => {});
+  });
+  document.getElementById("learnBtn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("learnBtn");
+    btn.disabled = true;
+    const cite = document.getElementById("learnCite");
+    try {
+      await post("/api/reset");
+      setRole("nurse");
+      await post("/api/night/record");
+      setRole("physician");
+      await post("/api/promote");
+      const reused = await post("/api/ward/reuse");
+      if (cite) {
+        cite.hidden = false;
+        cite.textContent = reused.failed
+          ? (reused.error || "The rule could not be applied.")
+          : "Bed 5: " + reused.action + ". Rule: " + reused.rule + ". Cited: " + reused.source + ". " + (reused.cited || "");
+      }
+      await renderBoard();
+      await refresh();
+    } catch (e) {
+      if (cite) {
+        cite.hidden = false;
+        cite.textContent = e.message;
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  showBoard(true);
+  renderBoard().catch((e) => {
+    const grid = document.getElementById("bedGrid");
+    if (grid) grid.innerHTML = '<p class="status bad">' + esc(e.message) + '</p>';
+  });
+}
+wireBoard();
