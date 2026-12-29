@@ -7,23 +7,42 @@ async function q(sql: string, params: unknown[] = []) {
 
 const CLINICAL = new Set(["nurse", "physician"]);
 
-const PROFILE: Record<string, { name: string; allergies: string; code_status: string }> = {
-  "P-001": { name: "Synthetic M. Soler", allergies: "Penicillin — rash", code_status: "For resuscitation" },
-  "P-002": { name: "Synthetic A. Vidal", allergies: "No known allergies", code_status: "For resuscitation" },
-  "P-003": { name: "Synthetic J. Ferrer", allergies: "Aspirin — bronchospasm", code_status: "For resuscitation" },
-  "P-004": { name: "Synthetic R. Costa", allergies: "Latex — contact dermatitis", code_status: "DNACPR" },
-  "P-005": { name: "Synthetic L. Navarro", allergies: "No known allergies", code_status: "For resuscitation" },
-  "P-006": { name: "Synthetic P. Gil", allergies: "No known allergies", code_status: "For resuscitation" },
-  "P-008": { name: "Synthetic D. Mora", allergies: "Penicillin — anaphylaxis", code_status: "For resuscitation" },
-  "P-009": { name: "Synthetic C. Llopis", allergies: "No known allergies", code_status: "For resuscitation" },
-  "P-010": { name: "Synthetic E. Serra", allergies: "No known allergies", code_status: "DNACPR" },
-  "P-011": { name: "Synthetic N. Orts", allergies: "Ibuprofen — urticaria", code_status: "For resuscitation" },
-  "P-012": { name: "Synthetic T. Beltran", allergies: "No known allergies", code_status: "For resuscitation" },
+const PROFILE: Record<string, { name: string; allergies: string; code_status: string; consultant: string }> = {
+  "P-001": { name: "Synthetic M. Soler", allergies: "Penicillin — rash", code_status: "For resuscitation", consultant: "Dr. E. Vance" },
+  "P-002": { name: "Synthetic A. Vidal", allergies: "No known allergies", code_status: "For resuscitation", consultant: "Dr. R. Patel" },
+  "P-003": { name: "Synthetic J. Ferrer", allergies: "Aspirin — bronchospasm", code_status: "For resuscitation", consultant: "Dr. S. Okafor" },
+  "P-004": { name: "Synthetic R. Costa", allergies: "Latex — contact dermatitis", code_status: "DNACPR", consultant: "Dr. E. Vance" },
+  "P-005": { name: "Synthetic L. Navarro", allergies: "No known allergies", code_status: "For resuscitation", consultant: "Dr. E. Vance" },
+  "P-006": { name: "Synthetic P. Gil", allergies: "No known allergies", code_status: "For resuscitation", consultant: "Dr. R. Patel" },
+  "P-008": { name: "Synthetic D. Mora", allergies: "Penicillin — anaphylaxis", code_status: "For resuscitation", consultant: "Dr. S. Okafor" },
+  "P-009": { name: "Synthetic C. Llopis", allergies: "No known allergies", code_status: "For resuscitation", consultant: "Dr. E. Vance" },
+  "P-010": { name: "Synthetic E. Serra", allergies: "No known allergies", code_status: "DNACPR", consultant: "Dr. S. Okafor" },
+  "P-011": { name: "Synthetic N. Orts", allergies: "Ibuprofen — urticaria", code_status: "For resuscitation", consultant: "Dr. R. Patel" },
+  "P-012": { name: "Synthetic T. Beltran", allergies: "No known allergies", code_status: "For resuscitation", consultant: "Dr. E. Vance" },
 };
+
+const DRUG_META: Record<string, { route: string; frequency: string; times: string[] }> = {
+  metoprolol: { route: "PO", frequency: "BD", times: ["08:00", "20:00"] },
+  spironolactone: { route: "PO", frequency: "OD", times: ["08:00"] },
+  warfarin: { route: "PO", frequency: "OD", times: ["18:00"] },
+  salbutamol: { route: "Neb", frequency: "QDS", times: ["06:00", "12:00", "18:00", "22:00"] },
+  amoxicillin: { route: "PO", frequency: "TDS", times: ["06:00", "14:00", "22:00"] },
+  bisoprolol: { route: "PO", frequency: "OD", times: ["08:00"] },
+};
+
+function enrichMarRow(m: any) {
+  const key = String(m.drug || "").toLowerCase().trim();
+  const meta = DRUG_META[key] || { route: "PO", frequency: "OD", times: ["08:00"] };
+  const isBetaBlocker = /metoprolol|bisoprolol|atenolol/i.test(key);
+  const rule_citation = (m.status === "held" && isBetaBlocker)
+    ? "HR < 55 on a beta-blocker: hold and flag · Cited Bed 3 · night nurse note · 23:48 · 10 Jan"
+    : null;
+  return { ...m, route: meta.route, frequency: meta.frequency, scheduled_times: meta.times, rule_citation };
+}
 
 async function headerFor(patientId: string) {
   const row = (await q("SELECT patient_id, bed, sex, age, diagnosis, attending_role, status FROM ward_registry WHERE patient_id=$1", [patientId])).rows[0];
-  const extra = PROFILE[patientId] || { name: "Synthetic patient", allergies: "No known allergies", code_status: "Not recorded" };
+  const extra = PROFILE[patientId] || { name: "Synthetic patient", allergies: "No known allergies", code_status: "For resuscitation", consultant: "Dr. E. Vance" };
   return {
     patient_id: patientId,
     name: extra.name,
@@ -31,13 +50,13 @@ async function headerFor(patientId: string) {
     sex: row?.sex ?? null,
     age: row?.age ?? null,
     diagnosis: row?.diagnosis ?? null,
-    attending: row?.attending_role === "physician" ? "Doctor" : row?.attending_role === "nurse" ? "Nurse" : (row?.attending_role || "Not recorded"),
+    attending: extra.consultant,
+    consultant: extra.consultant,
     allergies: extra.allergies,
     code_status: extra.code_status,
     status: row?.status ?? null,
   };
 }
-
 
 async function audit(role: string, action: string, decision: "allowed" | "denied", reason: string) {
   await q(
@@ -160,22 +179,22 @@ export async function seedExtraPatients() {
     beta_blocker BOOLEAN NOT NULL DEFAULT false,
     memory_scope TEXT,
     memory_id TEXT,
-    archived BOOLEAN NOT NULL DEFAULT false,
     rule_applied BOOLEAN NOT NULL DEFAULT false,
-    rule_citation TEXT
+    rule_citation TEXT,
+    archived BOOLEAN NOT NULL DEFAULT false
   )`);
-  const extras = [
-    ["P-008", 7, "M", 73, "Pneumonia", "2027-01-10 18:20+01", "physician", "Pending review", "none", false],
-    ["P-009", 8, "F", 66, "Heart failure", "2027-01-10 09:10+01", "physician", "Stable", "bisoprolol", true],
-    ["P-010", 9, "M", 81, "COPD exacerbation", "2027-01-09 22:40+01", "nurse", "Pending review", "none", false],
-    ["P-011", 10, "F", 59, "Cellulitis", "2027-01-10 15:05+01", "nurse", "Stable", "none", false],
-    ["P-012", 11, "M", 70, "Atrial fibrillation", "2027-01-10 19:45+01", "physician", "Stable", "metoprolol", true],
+  const extra = [
+    ["P-008", 7, "M", 73, "Pneumonia", "2027-01-09 19:20+01", "nurse", "admitted", "amoxicillin", false],
+    ["P-009", 8, "F", 66, "Heart failure", "2027-01-09 21:05+01", "physician", "admitted", "furosemide", false],
+    ["P-010", 9, "M", 81, "COPD exacerbation", "2027-01-10 08:15+01", "nurse", "admitted", "tiotropium", false],
+    ["P-011", 10, "F", 59, "Cellulitis", "2027-01-10 11:40+01", "nurse", "admitted", "flucloxacillin", false],
+    ["P-012", 11, "M", 70, "Atrial fibrillation", "2027-01-10 15:10+01", "physician", "admitted", "apixaban", false],
   ];
-  for (const row of extras) {
+  for (const r of extra) {
     await q(
       `INSERT INTO ward_registry (patient_id, bed, sex, age, diagnosis, admitted_at, attending_role, status, medications, beta_blocker)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (patient_id) DO NOTHING`,
-      row,
+      r,
     );
   }
 }
@@ -196,7 +215,8 @@ export async function patientChart(role: string, patientId: string) {
   }
   await audit(role, "read_chart", "allowed", "Opened chart for synthetic " + patientId + ".");
   const obs = (await q("SELECT * FROM ward_obs WHERE patient_id=$1 ORDER BY observed_at", [patientId])).rows;
-  const mar = (await q("SELECT * FROM ward_mar WHERE patient_id=$1 ORDER BY due_at", [patientId])).rows;
+  const marRaw = (await q("SELECT * FROM ward_mar WHERE patient_id=$1 ORDER BY due_at", [patientId])).rows;
+  const mar = marRaw.map(enrichMarRow);
   const notes = role === "pharmacist"
     ? []
     : (await q("SELECT * FROM ward_notes WHERE patient_id=$1 ORDER BY at", [patientId])).rows;
@@ -267,22 +287,79 @@ export async function addNote(role: string, patientId: string, body: any) {
 
 export async function dashboard(role: string) {
   await ensureClinical();
-  const latest = (await q(`SELECT DISTINCT ON (patient_id) patient_id, news2, risk, colour, observed_at FROM ward_obs ORDER BY patient_id, observed_at DESC`)).rows;
-  const alerts = latest.filter((r: any) => Number(r.news2) >= 5 || r.risk === "low-medium" || r.risk === "medium" || r.risk === "high");
-  const overdueMeds = (await q("SELECT count(*)::int AS n FROM ward_mar WHERE status='scheduled' AND due_at < '2027-01-11 07:00+01'")).rows[0].n;
-  const overdueTasks = (await q("SELECT count(*)::int AS n FROM ward_tasks WHERE status='open' AND due_at < '2027-01-11 07:00+01'")).rows[0].n;
-  const occupied = (await q("SELECT count(*)::int AS n FROM ward_registry WHERE status <> 'discharged' AND bed IS NOT NULL")).rows[0].n;
+  const regRows = (await q("SELECT patient_id, bed, sex, age, diagnosis, status FROM ward_registry WHERE status <> 'discharged' AND bed IS NOT NULL ORDER BY bed")).rows;
+  const byPid = new Map<string, any>();
+  for (const r of regRows) byPid.set(r.patient_id, r);
+  const latest = (await q(`SELECT DISTINCT ON (patient_id) patient_id, news2, risk, colour, observed_at, rr, spo2, sbp, pulse, consciousness, temp FROM ward_obs ORDER BY patient_id, observed_at DESC`)).rows;
+  const obsByPid = new Map<string, any>();
+  for (const o of latest) obsByPid.set(o.patient_id, o);
+
+  const alerts = latest
+    .filter((r: any) => Number(r.news2) >= 5 || r.risk === "low-medium" || r.risk === "medium" || r.risk === "high")
+    .sort((a: any, b: any) => Number(b.news2) - Number(a.news2))
+    .map((r: any) => {
+      const reg = byPid.get(r.patient_id);
+      const prof = PROFILE[r.patient_id];
+      const trend = r.consciousness && r.consciousness !== "A"
+        ? "New confusion"
+        : Number(r.news2) >= 7
+          ? "Escalating"
+          : "Monitoring";
+      return {
+        ...r,
+        bed: reg?.bed ?? null,
+        name: prof?.name ?? r.patient_id,
+        diagnosis: reg?.diagnosis ?? null,
+        trend,
+      };
+    });
+
+  const overdueMedRows = (await q("SELECT * FROM ward_mar WHERE status='scheduled' AND due_at < '2027-01-11 07:00+01' ORDER BY due_at")).rows;
+  const overdueTaskRows = (await q("SELECT * FROM ward_tasks WHERE status='open' AND due_at < '2027-01-11 07:00+01' ORDER BY due_at")).rows;
+  const occupied = regRows.length;
   const held = (await q("SELECT count(*)::int AS n FROM ward_mar WHERE status='held'")).rows[0].n;
+  const approvedRules = (await q("SELECT * FROM ward_rules WHERE status='approved' ORDER BY id")).rows;
+
+  const bedsGrid = Array.from({ length: 12 }, (_, i) => {
+    const bed = i + 1;
+    const reg = regRows.find((r: any) => Number(r.bed) === bed);
+    if (!reg) return { bed, occupied: false, patient_id: null, name: null, diagnosis: null, news2: null, risk: null, colour: "free" };
+    const o = obsByPid.get(reg.patient_id);
+    const prof = PROFILE[reg.patient_id];
+    return {
+      bed,
+      occupied: true,
+      patient_id: reg.patient_id,
+      name: role === "billing" ? reg.patient_id : (prof?.name ?? reg.patient_id),
+      diagnosis: role === "billing" ? null : reg.diagnosis,
+      news2: role === "billing" ? null : (o ? Number(o.news2) : 0),
+      risk: role === "billing" ? null : (o?.risk ?? "low"),
+      colour: role === "billing" ? "slate" : (o?.colour ?? "green"),
+    };
+  });
+
   if (role === "billing") await audit(role, "dashboard", "allowed", "Billing opened the ward dashboard without clinical note text.");
   return {
     synthetic: true,
     beds: 12,
     occupied,
     free: Math.max(0, 12 - occupied),
+    beds_grid: bedsGrid,
     news2_alerts: role === "billing" ? [] : alerts,
-    overdue_meds: overdueMeds,
-    overdue_tasks: overdueTasks,
+    overdue_meds: overdueMedRows.length,
+    overdue_meds_list: role === "billing" ? [] : overdueMedRows.map((m: any) => ({
+      ...enrichMarRow(m),
+      bed: byPid.get(m.patient_id)?.bed ?? null,
+      name: PROFILE[m.patient_id]?.name ?? m.patient_id,
+    })),
+    overdue_tasks: overdueTaskRows.length,
+    overdue_tasks_list: role === "billing" ? [] : overdueTaskRows.map((t: any) => ({
+      ...t,
+      bed: byPid.get(t.patient_id)?.bed ?? null,
+      name: PROFILE[t.patient_id]?.name ?? t.patient_id,
+    })),
     near_misses_prevented: held,
+    recent_rules: role === "billing" ? [] : approvedRules,
   };
 }
 
@@ -319,9 +396,12 @@ export async function handoverPack(role: string, patientId: string) {
   const obs = (await q("SELECT * FROM ward_obs WHERE patient_id=$1 ORDER BY observed_at DESC LIMIT 1", [patientId])).rows[0] || null;
   const mar = (await q("SELECT * FROM ward_mar WHERE patient_id=$1 ORDER BY due_at", [patientId])).rows;
   const rules = (await q("SELECT * FROM ward_rules WHERE status='approved'")).rows;
+  const header = await headerFor(patientId);
   return {
     synthetic: true,
     patient_id: patientId,
+    header,
+    latest_obs: obs,
     illness_severity: obs ? "Latest NEWS2 " + obs.news2 + " (" + obs.risk + ")." : "No observations recorded.",
     patient_summary: notes.map((n: any) => n.body).join(" ") || "No notes yet.",
     action_list: mar.map((m: any) => m.drug + " " + m.dose + " · " + m.status + (m.reason ? " · " + m.reason : "")),

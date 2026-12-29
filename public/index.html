@@ -2,525 +2,707 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vesper — governed memory for shift handover</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vesper — Ward 4B Clinical Memory &amp; Handover</title>
   <link rel="icon" href="./vesper-mark.png">
   <meta name="description" content="The day team sees what the night team learned. Billing doesn't.">
-  <meta property="og:title" content="Vesper — governed memory for shift handover">
+  <meta property="og:title" content="Vesper — Ward 4B Clinical Memory &amp; Handover">
   <meta property="og:description" content="The day team sees what the night team learned. Billing doesn't.">
   <meta property="og:image" content="og-image.png">
   <meta property="og:type" content="website">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="og-image.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="loginScreen" class="login-screen">
+  <!-- Sign-in overlay -->
+  <div id="loginScreen" class="login-screen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="login-card">
-      <p class="tool-label">Ward 4B · synthetic</p>
-      <h2>Sign in to Vesper</h2>
-      <p>Choose the role you are working as. Permissions are enforced on every chart, registry and memory action.</p>
-      <p class="patients-note" id="signedRole" hidden></p>
-      <div class="login-roles">
-        <button type="button" data-login="nurse">Nurse</button>
-        <button type="button" data-login="physician">Doctor</button>
-        <button type="button" data-login="pharmacist">Pharmacist</button>
-        <button type="button" data-login="billing">Billing</button>
-        <button type="button" data-login="ward_manager">Ward manager</button>
+      <div class="login-brand">
+        <img src="./vesper-mark.png" alt="Vesper mark">
+        <div>
+          <span class="login-eyebrow">Ward 4B · Acute Medicine</span>
+          <h1 id="loginTitle">Sign in to Vesper</h1>
+        </div>
       </div>
-      <p class="patients-note">Synthetic data, not for clinical use.</p>
+      <p class="login-sub">Choose your clinical or operational role. Every chart, handover, ward rule and audit entry is enforced by role policy.</p>
+      <p class="login-signed" id="signedRole" hidden></p>
+      <div class="login-roles">
+        <button type="button" class="login-role-btn" data-login="nurse">
+          <span class="role-ic"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 6v12"/><path d="M6 12h12"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg></span>
+          <span class="role-copy"><strong>Nurse</strong><small>Full chart, vitals, MAR, notes, admit/discharge, ward rules</small></span>
+          <span class="role-arrow"><svg class="lucide" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+        </button>
+        <button type="button" class="login-role-btn" data-login="physician">
+          <span class="role-ic"><svg class="lucide" viewBox="0 0 24 24"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg></span>
+          <span class="role-copy"><strong>Doctor</strong><small>Full clinical access + approves or retires ward memory rules</small></span>
+          <span class="role-arrow"><svg class="lucide" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+        </button>
+        <button type="button" class="login-role-btn" data-login="pharmacist">
+          <span class="role-ic"><svg class="lucide" viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span>
+          <span class="role-copy"><strong>Pharmacist</strong><small>MAR, vitals &amp; ward rules; clinical notes hidden by policy</small></span>
+          <span class="role-arrow"><svg class="lucide" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+        </button>
+        <button type="button" class="login-role-btn" data-login="billing">
+          <span class="role-ic"><svg class="lucide" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span>
+          <span class="role-copy"><strong>Billing</strong><small>Occupancy &amp; billing codes only; clinical chart &amp; rules denied</small></span>
+          <span class="role-arrow"><svg class="lucide" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+        </button>
+        <button type="button" class="login-role-btn" data-login="ward_manager">
+          <span class="role-ic"><svg class="lucide" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span class="role-copy"><strong>Ward manager</strong><small>Dashboard, occupancy &amp; full access ledger; clinical chart closed</small></span>
+          <span class="role-arrow"><svg class="lucide" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>
+        </button>
+      </div>
+      <p class="login-foot">Synthetic clinical data · Not for real patient care · ContextCon YugabyteDB YSQL</p>
     </div>
   </div>
 
-  <div class="grain" aria-hidden="true"></div>
-  <header class="top">
-    <div class="brand">
-      <img src="./vesper-mark.png" alt="Vesper mark: a titanium lamp lighting only the front smoked-glass card">
-      <div>
-        <p class="eyebrow">ContextCon · Patient Context, Governed</p>
-        <h1>Vesper</h1>
+  <!-- Application Shell -->
+  <div class="app-shell">
+    <!-- Desktop Left Sidebar -->
+    <aside class="app-sidebar" id="appSidebar" aria-label="Ward navigation">
+      <div class="sb-brand">
+        <img src="./vesper-mark.png" alt="Vesper">
+        <div>
+          <span class="sb-title">Vesper</span>
+          <span class="sb-sub">Ward 4B · Acute Medicine</span>
+        </div>
       </div>
-    </div>
-    <div class="top-actions">
-      <span class="badge" id="dbBadge">Database</span>
-      <span class="badge">Synthetic data · not for clinical use</span>
-      <button class="btn ghost" id="resetBtn" type="button">Reset demo</button>
-    </div>
-    <p class="tag">The day team sees what the night team learned. Billing doesn't.</p>
-  </header>
 
-  <nav class="roles" aria-label="Acting role">
-    <button class="role" data-role="nurse" type="button"><span>Night nurse</span><small>Clinical + collective</small></button>
-    <button class="role" data-role="physician" type="button"><span>Day physician</span><small>Approves promotion</small></button>
-    <button class="role" data-role="pharmacist" type="button"><span>Pharmacist</span><small>Collective, not full chart</small></button>
-    <button class="role" data-role="billing" type="button"><span>Billing</span><small>Billing record only</small></button>
-  </nav>
+      <nav class="sb-nav" aria-label="Primary">
+        <span class="sb-group-label">Clinical</span>
+        <button type="button" class="sb-item on" data-nav="board">
+          <svg class="lucide" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Ward board</span>
+          <span class="sb-pill" id="sbBedCount">11/12</span>
+        </button>
+        <button type="button" class="sb-item" data-nav="patients">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Patients</span>
+        </button>
+        <button type="button" class="sb-item" data-nav="dashboard">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+          <span>Dashboard</span>
+          <span class="sb-pill alert" id="sbAlertCount" hidden>0</span>
+        </button>
+        <button type="button" class="sb-item" data-nav="ipass">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+          <span>Handover</span>
+        </button>
 
-  <div class="shifts" id="shiftRail" aria-label="Shift timeline"></div>
+        <span class="sb-group-label">Governance</span>
+        <button type="button" class="sb-item" data-nav="memory">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M12 2a8 8 0 0 0-8 8c0 2.7 1.3 5 3.3 6.5.5.4.7 1 .7 1.6V19a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-.9c0-.6.2-1.2.7-1.6A8 8 0 0 0 12 2Z"/><path d="M9 17h6"/></svg>
+          <span>Ward memory</span>
+        </button>
+        <button type="button" class="sb-item" data-nav="ledger">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+          <span>Access ledger</span>
+        </button>
 
-  <nav class="tabs" aria-label="Views">
-    <button class="tab on" data-view="handover" type="button">Handover</button>
-    <button class="tab" data-view="patients" type="button"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Patients</button>
-    <button class="tab" data-view="dashboard" type="button">Dashboard</button>
-    <button class="tab" data-view="chart" type="button">Chart</button>
-    <button class="tab" data-view="ipass" type="button">Handover I-PASS</button>
-    <button class="tab" data-view="memory" type="button">Ward memory</button>
-    <button class="tab" data-view="timeline" type="button">Timeline</button>
-    <button class="tab" data-view="why" type="button">Why?</button>
-    <button class="tab" data-view="ledger" type="button">Access ledger</button>
-    <button class="tab" data-view="benchmark" type="button">Benchmark</button>
-  </nav>
-
-
-  <section class="ward-board" id="wardBoard">
-    <div class="board-brand">
-      <img src="./vesper-mark.png" alt="">
-      <div>
-        <p class="board-name">Vesper</p>
-        <p class="board-pitch">Your ward remembers what the night shift learned. Each role sees only what it should.</p>
-      </div>
-    </div>
-    <div class="board-actions"><button class="btn primary board-play" id="learnBtn" type="button">Play one night on Ward 4B</button><button class="btn ghost" id="boardPatients" type="button">Patients</button></div>
-    <div class="impact-strip" id="impactStrip" hidden></div>
-    <div class="board-main">
-      <div class="board-beds">
-        <div class="board-head">
-          <div>
-            <p class="tool-label">Nurse station · Ward 4B</p>
-            <h2>Ward board</h2>
+        <details class="sb-hood">
+          <summary>
+            <svg class="lucide" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>
+            <span>Under the hood</span>
+            <svg class="lucide sb-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="sb-hood-items">
+            <button type="button" class="sb-item sub" data-nav="handover">
+              <span>Shift replay</span>
+            </button>
+            <button type="button" class="sb-item sub" data-nav="why">
+              <span>Why? Provenance</span>
+            </button>
+            <button type="button" class="sb-item sub" data-nav="benchmark">
+              <span>Benchmark</span>
+            </button>
           </div>
-          <span class="chip warn">Synthetic data, not for clinical use</span>
-        </div>
-        <div class="bed-grid" id="bedGrid"></div>
-      </div>
-      <section class="learn-panel" id="learnPanel">
-        <p class="tool-label">Ward learning</p>
-        <div class="agent-row" id="agentRow">
-          <span data-agent="night"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Night nurse agent</span>
-          <span data-agent="rounds"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg>Rounds agent</span>
-          <span data-agent="pharmacy"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>Pharmacy agent</span>
-          <span data-agent="billing"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>Billing agent</span>
-        </div>
-        <ol class="learn-steps" id="learnSteps">
-          <li data-learn="private"><b>Bed 3 · private note</b><span>Night nurse agent records: resting heart rate 51 bpm, hold metoprolol.</span></li>
-          <li data-learn="approved"><b>Rounds agent approves</b><span>The note becomes a ward rule: HR &lt; 55 on a beta-blocker: hold and flag.</span></li>
-          <li data-learn="billing"><b>Billing agent</b><span>Tries to open the clinical chart. Access denied and logged.</span></li>
-          <li data-learn="reuse"><b>Next night · bed 5</b><span>Night nurse agent applies the rule and cites the bed 3 note.</span></li>
-        </ol>
-        <article class="rule-card" id="ruleCard" hidden>
-          <p class="tool-label">Rule learned</p>
-          <h3>HR &lt; 55 on a beta-blocker: hold and flag</h3>
-          <dl>
-            <div><dt>Source</dt><dd>Bed 3 · night note · 23:48</dd></div>
-            <div><dt>Approved by</dt><dd>Rounds agent</dd></div>
-            <div><dt>Applied to</dt><dd>Bed 5, next night</dd></div>
-          </dl>
-          <button class="linkish" id="viewSourceNote" type="button">View source note</button>
-        </article>
-        <p class="learn-cite" id="learnCite" hidden></p>
-      </section>
-    </div>
-  </section>
-  <button class="btn ghost back-board" id="backBoard" type="button" hidden>Back to ward board</button>
-  <p class="bed-context" id="bedContext" hidden></p>
-  <main>
-    <section class="view on" id="view-handover">
-
-      <nav class="demo-tabs" id="demoTabs" aria-label="Demo sections">
-        <button type="button" data-tab="handover" class="on">Handover</button>
-        <button type="button" data-tab="view">View as</button>
-        <button type="button" data-tab="stakes">Without / With</button>
+        </details>
       </nav>
-      <p class="now-clock" id="nowClock">Now: 22:00 · before the night note</p>
 
+      <div class="sb-foot">
+        <span class="sb-db" id="dbBadge">YugabyteDB YSQL</span>
+        <span class="sb-disclaimer">Synthetic data · not for clinical use</span>
+      </div>
+    </aside>
 
-      <section class="ward-story" id="wardStory" data-demo-panel="handover" data-step="idle" aria-label="Ward handover story">
-        <div class="play-row">
-          <button class="btn amber play" id="playBtn" type="button">Play the handover</button>
-          <p class="story-caption" id="storyCaption">Play runs the recorded handover, step by step.</p>
-        </div>
-        
-        <div class="patient-banner" aria-label="Synthetic patient banner">
-          <div class="pb-id">
-            <strong>Synthetic patient A.</strong>
-            <span>MRN P-001</span>
-            <span>Ward 4B</span>
-          </div>
-          <div class="pb-chips">
-            <span class="chip">Allergies: none known</span>
-            <span class="chip warn">Synthetic data, not for clinical use</span>
+    <!-- Main Column -->
+    <div class="app-col">
+      <!-- Top Bar -->
+      <header class="app-topbar">
+        <div class="tb-left">
+          <img src="./vesper-mark.png" alt="Vesper" class="tb-mobile-mark">
+          <div class="tb-context">
+            <span class="tb-title" id="topbarTitle">Ward board</span>
+            <span class="tb-ward">Ward 4B · Acute Medicine</span>
           </div>
         </div>
-        <div class="outcome-card story-outcome" id="outcomeCard" hidden>
-          <p><i class="ok"></i><span>Day shift knew the night note: metoprolol held</span></p>
-          <p><i class="ok"></i><span>Pharmacy saw only the approved medicine change</span></p>
-          <p><i class="no"></i><span>Billing denied, logged in the access ledger</span></p>
-        </div>
-        <p class="story-live" id="storyLive">Press Play to follow the night note through the shift.</p>
-        <ol class="story-strip" id="storyStrip">
-          <li data-beat="night">
-            <span class="beat-mark" aria-hidden="true"></span>
-            <div><b>Night 23:48 · Nurse</b><span>Notes: heart rate 51 bpm, hold metoprolol.</span></div>
-          </li>
-          <li data-beat="day">
-            <span class="beat-mark" aria-hidden="true"></span>
-            <div><b>Day shift · Doctor</b><span>Opens the patient: the night note is already there.</span></div>
-          </li>
-          <li data-beat="pharmacy">
-            <span class="beat-mark" aria-hidden="true"></span>
-            <div><b>Pharmacy</b><span>Sees the approved medicine change only.</span></div>
-          </li>
-          <li data-beat="billing">
-            <span class="beat-mark" aria-hidden="true"></span>
-            <div><b>Billing</b><span>Tries to open the chart. Access denied, logged.</span></div>
-          </li>
-        </ol>
-        <div class="note-fly" id="noteFly" hidden>Night note · metoprolol held</div>
 
-                <article class="chart-card" id="chartCard">
-          <p class="kicker">Patient chart · P-001 · Ward 4B</p>
-          <p class="chart-line"><span>Heart rate</span><b>51 bpm</b></p>
-          <p class="chart-line"><span>Metoprolol 50 mg</span><b id="metoprololState">On the list</b></p>
-          <p class="chart-line"><span>Potassium</span><b>5.9 mmol/L</b></p>
-          <p class="chart-note" id="chartNote">Night note not written yet.</p>
-        </article>
-        <div class="role-cards" id="roleCards">
-          <article class="who nurse" data-who="nurse">
-            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span><div><b>Nurse</b><small>Night shift</small></div><span class="verdict" data-verdict></span></header>
-            <p class="sees">Sees the full chart and writes the night note.</p>
-            <p class="hidden-bit">Nothing clinical is hidden from the nurse.</p>
-          </article>
-          <article class="who physician" data-who="physician">
-            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg></span><div><b>Doctor</b><small>Day shift</small></div><span class="verdict" data-verdict></span></header>
-            <p class="sees">Sees the full chart, including the night note.</p>
-            <p class="hidden-bit" id="doctorNote">The night note is not here yet.</p>
-          </article>
-          <article class="who pharmacist" data-who="pharmacist">
-            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg></span><div><b>Pharmacist</b><small>Medicine review</small></div><span class="verdict" data-verdict></span></header>
-            <p class="sees">Sees the approved medicine change and potassium.</p>
-            <p class="hidden-bit locked">Clinical notes are blurred</p>
-          </article>
-          <article class="who billing" data-who="billing">
-            <header><span class="avatar" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg></span><div><b>Billing</b><small>Charges only</small></div><span class="verdict" data-verdict></span></header>
-            <p class="sees">Sees charge codes: ward stay and potassium panel.</p>
-            <p class="hidden-bit locked">Chart locked</p>
-          </article>
-        </div>
-      </section>
+        <div class="tb-right">
+          <span class="tb-clock" id="nowClock">11 Jan · 07:00</span>
 
-<section class="product-tools" id="productTools">
-          <div class="tool-block" data-demo-panel="view">
-            <p class="tool-label" id="viewAsLabel">View as</p>
-            <div class="seg" role="tablist" aria-labelledby="viewAsLabel" id="viewAs">
-              <button type="button" data-role="nurse" class="on"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Nurse</button>
-              <button type="button" data-role="physician"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg>Doctor</button>
-              <button type="button" data-role="pharmacist"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>Pharmacist</button>
-              <button type="button" data-role="billing"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>Billing</button>
+          <label class="role-switcher" aria-label="Signed-in role">
+            <span class="role-dot" id="roleDot"></span>
+            <select id="roleSwitcher">
+              <option value="nurse">Nurse</option>
+              <option value="physician">Doctor</option>
+              <option value="pharmacist">Pharmacist</option>
+              <option value="billing">Billing</option>
+              <option value="ward_manager">Ward manager</option>
+            </select>
+          </label>
+
+          <div class="tb-menu-wrap">
+            <button type="button" class="icon-btn" id="topbarMenuBtn" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+              <svg class="lucide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+            </button>
+            <div class="tb-dropdown" id="topbarMenu" hidden role="menu">
+              <button type="button" role="menuitem" id="switchAccountBtn">
+                <svg class="lucide" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                <span>Role sign-in screen</span>
+              </button>
+              <button type="button" role="menuitem" id="resetBtn">
+                <svg class="lucide" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>Reset demo data</span>
+              </button>
             </div>
-            <p class="role-reason" id="roleReason">Nurse sees the full chart and writes the night note.</p>
-            <div class="access-chart" id="accessChart"></div>
           </div>
+        </div>
+      </header>
 
-          <div class="tool-block" data-demo-panel="stakes">
-            <p class="tool-label" id="stakesLabel">Handover comparison</p>
-            <div class="seg" role="tablist" aria-labelledby="stakesLabel" id="stakesToggle">
-              <button type="button" data-stakes="without">Without Vesper</button>
-              <button type="button" data-stakes="with" class="on">With Vesper</button>
+      <!-- Scrollable Main Workspace -->
+      <main class="app-main">
+        <!-- 1. WARD BOARD (Home — ONLY place with pitch + Play one night CTA) -->
+        <section class="view on" id="view-board">
+          <div class="board-hero">
+            <div class="board-hero-copy">
+              <span class="hero-kicker">Governed ward memory · Ward 4B</span>
+              <h1>Your ward remembers what the night shift learned. Each role sees only what it should.</h1>
             </div>
-            <div class="stakes" id="stakesCard" data-mode="with">
-              <p class="stakes-title">With Vesper, the night hold is on the chart at handover.</p>
-              <p>Night note, 23:48: resting heart rate 51 bpm. Metoprolol held.</p>
-              <p>Day handover: the day team sees the hold before the morning dose.</p>
+            <div class="board-hero-actions">
+              <button type="button" class="btn primary" id="learnBtn">
+                <svg class="lucide" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                <span>Play one night on Ward 4B</span>
+              </button>
+              <button type="button" class="btn secondary" id="boardAdmitBtn">
+                <svg class="lucide" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+                <span>Admit patient</span>
+              </button>
             </div>
           </div>
 
-          <div class="tool-block" data-demo-panel="below">
-            <p class="tool-label" for="askInput">Ask the memory</p>
-            <form class="ask-form" id="askForm">
-              <input id="askInput" name="question" type="text" value="Anything I should know before rounds?" autocomplete="off">
-              <button class="btn amber" type="submit">Ask</button>
-            </form>
-            <div class="ask-answer" id="askAnswer" hidden></div>
-          </div>
+          <div class="impact-strip" id="impactStrip" hidden aria-live="polite"></div>
 
-          <div class="tool-block" data-demo-panel="below">
-            <p class="tool-label">Access ledger</p>
-            <div class="table-wrap" id="auditTable"><p class="muted">Loading the access ledger…</p></div>
-          </div>
+          <div class="board-layout" id="wardBoard">
+            <div class="board-primary">
+              <div class="section-bar">
+                <div>
+                  <h2>12-Bed Ward Board</h2>
+                  <p class="section-sub">Click any occupied bed to open the clinical chart, or a free bed to admit.</p>
+                </div>
+                <div class="board-legend">
+                  <span class="leg"><i class="dot green"></i>Stable</span>
+                  <span class="leg"><i class="dot amber"></i>Review / Held</span>
+                  <span class="leg"><i class="dot blue"></i>Admitted</span>
+                  <span class="leg"><i class="dot free"></i>Free</span>
+                </div>
+              </div>
+              <div class="bed-grid" id="bedGrid"></div>
+            </div>
 
-          <div class="tool-block how" data-demo-panel="below">
-            <p class="tool-label">How it works</p>
-            <ol class="how-flow">
-              <li><b>Night note</b><span>The nurse records the hold in the clinical memory.</span></li>
-              <li><b>Shared memory</b><span>The doctor approves it. Meko keeps the memory. YugabyteDB keeps the chart and the access ledger.</span></li>
-              <li><b>Each role's view</b><span>Doctor and nurse see the chart. Pharmacy sees the approved change. Billing sees codes, and a chart request is denied and logged.</span></li>
-            </ol>
+            <aside class="learn-panel" aria-label="Governed ward learning">
+              <div class="learn-panel-head">
+                <div>
+                  <span class="panel-eyebrow">Live governance</span>
+                  <h3>How the ward learns</h3>
+                </div>
+                <span class="syn-chip">Synthetic</span>
+              </div>
+              <div class="agent-pills" id="agentRail" role="list">
+                <span class="agent-pill" data-agent="nurse">
+                  <svg class="lucide" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                  Night nurse
+                </span>
+                <span class="agent-pill" data-agent="physician">
+                  <svg class="lucide" viewBox="0 0 24 24"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>
+                  Day doctor
+                </span>
+                <span class="agent-pill" data-agent="pharmacist">
+                  <svg class="lucide" viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>
+                  Pharmacy
+                </span>
+                <span class="agent-pill" data-agent="billing">
+                  <svg class="lucide" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+                  Billing
+                </span>
+              </div>
+              <ol class="learn-steps" id="learnSteps">
+                <li data-learn="private">
+                  <span class="step-num">1</span>
+                  <div><strong>Bed 3 · private note</strong><span>Night nurse records: resting heart rate 51 bpm, hold metoprolol.</span></div>
+                </li>
+                <li data-learn="approved">
+                  <span class="step-num">2</span>
+                  <div><strong>Doctor approves rule</strong><span>Promoted to ward memory: HR &lt; 55 on a beta-blocker: hold and flag.</span></div>
+                </li>
+                <li data-learn="billing">
+                  <span class="step-num">3</span>
+                  <div><strong>Billing blocked &amp; logged</strong><span>Tries to open the clinical chart. Access denied in YugabyteDB ledger.</span></div>
+                </li>
+                <li data-learn="reused">
+                  <span class="step-num">4</span>
+                  <div><strong>Next night · Bed 5</strong><span>Rule automatically flags Bed 5 and new beta-blocker admissions, citing Bed 3.</span></div>
+                </li>
+              </ol>
+              <div class="rule-callout" id="ruleCard" hidden>
+                <div class="rule-callout-tag">Active ward rule</div>
+                <p>HR &lt; 55 on a beta-blocker: hold and flag.</p>
+                <small id="learnCite">Cited: Bed 3 · night nurse note · 23:48 · 10 Jan</small>
+                <button type="button" class="btn ghost sm" id="viewSourceNote">Inspect Bed 3 chart</button>
+              </div>
+            </aside>
           </div>
         </section>
-      <details class="under-hood">
-        <summary>Under the hood: the memory vault</summary>
-      <div class="vault-wrap glass">
-        <div class="vault-head">
-          <div>
-            <p class="kicker">Memory vault</p>
-            <h2>Four chambers, one governed light</h2>
+
+        <!-- 2. PATIENTS REGISTRY -->
+        <section class="view" id="view-patients">
+          <div class="page-head">
+            <div>
+              <h1>Patient registry</h1>
+              <p class="page-sub">Admit, transfer or discharge patients. New admissions on beta-blockers inherit approved ward rules immediately.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn primary" id="admitOpen">
+                <svg class="lucide" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                <span>Admit patient</span>
+              </button>
+            </div>
           </div>
-          <p class="muted" id="vaultCaption">Shards appear only after a real write, promotion, read or denial.</p>
-        </div>
-        <div class="role-legend" id="roleLegend" aria-label="Who may enter each chamber">
-          <span class="legend-item nurse"><i></i>Night nurse · clinical + collective</span>
-          <span class="legend-item physician"><i></i>Day physician · approves promotion</span>
-          <span class="legend-item pharmacist"><i></i>Pharmacist · collective, not the chart</span>
-          <span class="legend-item billing"><i></i>Billing · billing record only</span>
-          <span class="legend-beam ok"><i></i>Amber beam · allowed</span>
-          <span class="legend-beam no"><i></i>Red beam · blocked</span>
-        </div>
-        <div class="vault-stage">
-          <canvas id="vaultCanvas" aria-label="Three-dimensional memory vault of the four datapacks"></canvas>
-          <div id="vaultLabels"></div>
-          <p class="step-pin" id="stepPin" hidden></p>
-        </div>
-        <div class="chamber-strip" aria-label="Who may enter each chamber">
-          <span><b>Clinical</b> Nurse · Physician</span>
-          <span><b>Collective</b> Nurse · Physician · Pharmacy</span>
-          <span><b>Pharmacy</b> Pharmacist</span>
-          <span><b>Billing</b> Billing only</span>
-        </div>
-      </div>
-      </details>
-      <div class="panel-switch" role="tablist" aria-label="Case panels">
-        <button type="button" data-panel="patient">Patient</button>
-        <button type="button" class="on" data-panel="console">Actions</button>
-        <button type="button" data-panel="result">Result</button>
-      </div>
-      <div class="stage" data-panel="console">
-        <article class="glass patient" id="patientCard">
-          <p class="kicker">Patient</p>
-          <h2 id="patientName">P-001</h2>
-          <p class="muted" id="patientMeta">Ward 4B · synthetic</p>
-          <div class="vitals" id="vitals"></div>
-          <div class="meds" id="meds"></div>
-        </article>
 
-        <article class="glass console">
-          <div class="lamp" aria-hidden="true"><i></i></div>
-          <div class="sheets" aria-hidden="true">
-            <div class="sheet back"></div>
-            <div class="sheet mid"></div>
-            <div class="sheet front"><span>Authorized</span></div>
-            <div class="beam"></div>
+          <div class="toolbar">
+            <div class="search-field">
+              <svg class="lucide" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="patientSearch" type="search" placeholder="Search by bed, P-ID, name or diagnosis…">
+            </div>
+            <select id="patientFilter" aria-label="Filter patients">
+              <option value="all">All patients</option>
+              <option value="admitted">Admitted only</option>
+              <option value="discharged">Discharged / archived</option>
+            </select>
           </div>
-          <p class="kicker">Acting as <strong id="actingRole">Day physician</strong></p>
-          <h2 id="phaseTitle">The case is ready</h2>
-          <p class="lead" id="phaseLead">Reset seeds the synthetic ward. Then walk the handover.</p>
-          <div class="actions" id="actions"></div>
-          <p class="status" id="status" role="status"></p>
-        </article>
 
-        <article class="glass result" id="resultCard">
-          <p class="kicker">Result</p>
-          <div id="result"><p class="muted">Actions write to Meko and to the relational ledger. Results appear here.</p></div>
-        </article>
+          <div id="patientList" class="surface-card"></div>
+          <div id="patientEmpty" class="empty-state-box" hidden>No patients match this search.</div>
+        </section>
+
+        <!-- 3. WARD DASHBOARD -->
+        <section class="view" id="view-dashboard">
+          <div class="page-head">
+            <div>
+              <h1>Ward dashboard</h1>
+              <p class="page-sub">Real-time bed occupancy, RCP NEWS2 escalations, overdue medicines/tasks and prevented near-misses.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn secondary sm" id="dashRefreshBtn">
+                <svg class="lucide" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+          <div id="dashboardBody"></div>
+        </section>
+
+        <!-- 4. PATIENT CHART -->
+        <section class="view" id="view-chart">
+          <div class="chart-crumb-bar">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+              <button type="button" class="crumb-link" data-nav="board">Ward board</button>
+              <span class="crumb-sep">/</span>
+              <button type="button" class="crumb-link" data-nav="patients">Patients</button>
+              <span class="crumb-sep">/</span>
+              <span class="crumb-cur" id="chartCrumbId">P-001</span>
+            </nav>
+            <label class="patient-picker">
+              <span>Patient</span>
+              <select id="chartPatient"></select>
+            </label>
+          </div>
+
+          <!-- Sticky Clinical Patient Header -->
+          <div id="chartBanner" class="patient-header-sticky"></div>
+
+          <!-- Chart Sub-tabs -->
+          <div class="chart-tabs" id="chartTabs" role="tablist">
+            <button type="button" class="ctab on" data-ctab="summary" role="tab">Summary</button>
+            <button type="button" class="ctab" data-ctab="vitals" role="tab">Vitals &amp; NEWS2</button>
+            <button type="button" class="ctab" data-ctab="mar" role="tab">Medications (MAR)</button>
+            <button type="button" class="ctab" data-ctab="notes" role="tab">Notes</button>
+            <button type="button" class="ctab" data-ctab="tasks" role="tab">Orders &amp; Tasks</button>
+            <button type="button" class="ctab" data-ctab="timeline" role="tab">Timeline</button>
+          </div>
+
+          <div id="chartBody" class="chart-workspace"></div>
+        </section>
+
+        <!-- 5. I-PASS SHIFT HANDOVER -->
+        <section class="view" id="view-ipass">
+          <div class="page-head">
+            <div>
+              <h1>Shift handover (I-PASS)</h1>
+              <p class="page-sub">Structured clinical handover auto-compiled from latest NEWS2, MAR holds, notes and approved ward rules.</p>
+            </div>
+            <div class="page-head-actions">
+              <label class="patient-picker">
+                <span>Patient</span>
+                <select id="ipassPatient"></select>
+              </label>
+            </div>
+          </div>
+          <div id="ipassBody"></div>
+        </section>
+
+        <!-- 6. WARD MEMORY -->
+        <section class="view" id="view-memory">
+          <div class="page-head">
+            <div>
+              <h1>Ward memory</h1>
+              <p class="page-sub">Ask the governed ward knowledge base or review clinical rules proposed from bedside observations.</p>
+            </div>
+          </div>
+          <div id="memoryBody"></div>
+        </section>
+
+        <!-- 7. ACCESS LEDGER -->
+        <section class="view" id="view-ledger">
+          <div class="page-head">
+            <div>
+              <h1>Access ledger</h1>
+              <p class="page-sub">Immutable role-gated audit trail persisted in YugabyteDB YSQL for every clinical read, write and denial.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn secondary sm" id="ledgerCsv">
+                <svg class="lucide" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>Export CSV</span>
+              </button>
+              <button type="button" class="btn ghost sm" id="ledgerBtn">Refresh</button>
+            </div>
+          </div>
+          <div id="ledgerSummary" class="ledger-summary"></div>
+          <div class="toolbar">
+            <select id="ledgerRoleFilter" aria-label="Filter by role">
+              <option value="">All roles</option>
+              <option value="nurse">Nurse</option>
+              <option value="physician">Doctor</option>
+              <option value="pharmacist">Pharmacist</option>
+              <option value="billing">Billing</option>
+              <option value="ward_manager">Ward manager</option>
+            </select>
+            <div class="search-field">
+              <svg class="lucide" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="ledgerPatientFilter" type="search" placeholder="Filter by patient ID, action or reason…">
+            </div>
+          </div>
+          <div id="ledger" class="surface-card"></div>
+        </section>
+
+        <!-- 8. UNDER THE HOOD: SHIFT REPLAY -->
+        <section class="view" id="view-handover">
+          <div class="page-head">
+            <div>
+              <span class="panel-eyebrow">Under the hood</span>
+              <h1>Shift handover replay</h1>
+              <p class="page-sub">Inspect the raw night-to-day context transfer, role permissions and YugabyteDB memory scopes.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn primary sm" id="playBtn">Play 20s walkthrough</button>
+            </div>
+          </div>
+
+          <div class="bed-context" id="bedContext" hidden></div>
+          <div class="shifts" id="shiftRail" aria-label="Shift timeline"></div>
+
+          <div class="hood-grid">
+            <div class="surface-card pad">
+              <div class="section-bar tight">
+                <h2 id="phaseTitle">Night shift · Bed 3</h2>
+                <span class="syn-chip" id="actingRole">nurse</span>
+              </div>
+              <p class="page-sub" id="phaseLead"></p>
+              <div id="actions" class="action-row"></div>
+              <div id="status" class="status-line" hidden></div>
+              <div id="result" class="result-box" hidden></div>
+            </div>
+
+            <div class="surface-card pad">
+              <h3>Compare without vs. with Vesper</h3>
+              <div class="stakes-toggle" id="stakesToggle">
+                <button type="button" class="st-btn on" data-stakes="without">Without Vesper</button>
+                <button type="button" class="st-btn" data-stakes="with">With Vesper</button>
+              </div>
+              <div id="stakesCard" class="stakes-body"></div>
+            </div>
+          </div>
+
+          <div class="hood-grid">
+            <div class="surface-card pad">
+              <h3>View as role</h3>
+              <div class="view-as-bar" id="viewAs">
+                <button type="button" class="va-btn on" data-va="nurse">Nurse</button>
+                <button type="button" class="va-btn" data-va="physician">Doctor</button>
+                <button type="button" class="va-btn" data-va="pharmacist">Pharmacist</button>
+                <button type="button" class="va-btn" data-va="billing">Billing</button>
+              </div>
+              <p class="page-sub" id="roleReason"></p>
+              <div id="accessChart"></div>
+            </div>
+
+            <div class="surface-card pad">
+              <h3>Ask the handover memory</h3>
+              <form id="askForm" class="inline-form">
+                <input id="askInput" type="text" placeholder="e.g. Why was metoprolol held?">
+                <button type="submit" class="btn primary sm">Ask</button>
+              </form>
+              <div id="askAnswer" class="ask-answer"></div>
+            </div>
+          </div>
+
+          <!-- Hidden legacy hooks preserved for app.js compatibility -->
+          <div hidden>
+            <span id="patientName"></span>
+            <span id="patientMeta"></span>
+            <div id="vitals"></div>
+            <div id="meds"></div>
+            <div id="wardStory"><span id="storyLive"></span><span id="chartNote"></span><span id="metoprololState"></span><span id="doctorNote"></span><span id="outcomeCard"></span><span id="storyCaption"></span><span id="stepPin"></span></div>
+            <div id="auditTable"></div>
+            <canvas id="vaultCanvas"></canvas>
+            <div id="vaultLabels"></div>
+            <p id="vaultCaption"></p>
+            <div id="noteFly"></div>
+            <div id="demoTabs"></div>
+            <button id="backBoard" type="button"></button>
+            <button id="boardPatients" type="button"></button>
+            <button id="patientsBack" type="button"></button>
+            <button id="exportBtn" type="button"></button>
+            <div id="patientBanner"></div>
+            <div id="timeline"></div>
+            <button id="timelineBtn" type="button"></button>
+          </div>
+        </section>
+
+        <!-- 9. UNDER THE HOOD: WHY? PROVENANCE -->
+        <section class="view" id="view-why">
+          <div class="page-head">
+            <div>
+              <span class="panel-eyebrow">Under the hood</span>
+              <h1>Why? Clinical provenance</h1>
+              <p class="page-sub">Trace any clinical decision back to the exact bedside note, approval and access ledger row.</p>
+            </div>
+            <div class="page-head-actions">
+              <select id="whySelect" aria-label="Decision to explain">
+                <option value="hold metoprolol">Hold metoprolol (Bed 3)</option>
+                <option value="beta-blocker">Beta-blocker ward rule</option>
+                <option value="billing">Billing denial</option>
+              </select>
+              <button type="button" class="btn primary sm" id="whyBtn">Trace</button>
+            </div>
+          </div>
+          <div id="why" class="surface-card pad"></div>
+          <div id="artifactNote" class="surface-card pad" hidden></div>
+        </section>
+
+        <!-- 10. UNDER THE HOOD: BENCHMARK -->
+        <section class="view" id="view-benchmark">
+          <div class="page-head">
+            <div>
+              <span class="panel-eyebrow">Under the hood</span>
+              <h1>Context benchmark</h1>
+              <p class="page-sub">Measured token reduction and latency when serving governed ward memory vs. raw full-chart dump.</p>
+            </div>
+            <div class="page-head-actions">
+              <button type="button" class="btn primary sm" id="benchBtn">Run benchmark</button>
+            </div>
+          </div>
+          <div id="bench" class="surface-card pad"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Tab Bar (< 960px) -->
+    <nav class="mobile-tabs" aria-label="Mobile navigation">
+      <button type="button" class="mtab on" data-nav="board">
+        <svg class="lucide" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Board</span>
+      </button>
+      <button type="button" class="mtab" data-nav="patients">
+        <svg class="lucide" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Patients</span>
+      </button>
+      <button type="button" class="mtab" data-nav="dashboard">
+        <span class="mtab-ic-wrap">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+          <span class="mtab-badge" id="mAlertCount" hidden>0</span>
+        </span>
+        <span>Alerts</span>
+      </button>
+      <button type="button" class="mtab" data-nav="ipass">
+        <svg class="lucide" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+        <span>Handover</span>
+      </button>
+      <button type="button" class="mtab" id="moreTabBtn" aria-haspopup="dialog" aria-expanded="false">
+        <svg class="lucide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        <span>More</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Mobile "More" Drawer -->
+  <div class="more-sheet-backdrop" id="moreSheet" hidden>
+    <div class="more-sheet" role="dialog" aria-modal="true" aria-label="More views">
+      <div class="more-sheet-head">
+        <strong>More views</strong>
+        <button type="button" class="icon-btn" id="moreSheetClose" aria-label="Close">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
-    </section>
-
-
-    <section class="view" id="view-patients">
-      <div class="patients-local-nav"><button class="btn ghost" id="patientsBack" type="button">Back to ward board</button></div>
-      <div class="patients-head">
-        <div>
-          <p class="tool-label">Ward 4B · synthetic registry</p>
-          <h2>Patients</h2>
-        </div>
-        <button class="btn primary" id="admitOpen" type="button">Admit patient</button>
+      <div class="more-sheet-list">
+        <button type="button" class="more-item" data-nav="memory">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M12 2a8 8 0 0 0-8 8c0 2.7 1.3 5 3.3 6.5.5.4.7 1 .7 1.6V19a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-.9c0-.6.2-1.2.7-1.6A8 8 0 0 0 12 2Z"/></svg>
+          <span>Ward memory</span>
+        </button>
+        <button type="button" class="more-item" data-nav="ledger">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+          <span>Access ledger</span>
+        </button>
+        <span class="more-divider">Under the hood</span>
+        <button type="button" class="more-item" data-nav="handover">
+          <svg class="lucide" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          <span>Shift handover replay</span>
+        </button>
+        <button type="button" class="more-item" data-nav="why">
+          <svg class="lucide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+          <span>Why? Provenance</span>
+        </button>
+        <button type="button" class="more-item" data-nav="benchmark">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          <span>Benchmark</span>
+        </button>
+        <span class="more-divider">Session</span>
+        <button type="button" class="more-item" id="moreSignInBtn">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+          <span>Switch role / Sign in</span>
+        </button>
+        <button type="button" class="more-item danger" id="moreResetBtn">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Reset demo data</span>
+        </button>
       </div>
-      <p class="patients-note">Synthetic data, not for clinical use. Billing sees the row with clinical fields locked.</p>
-      <div class="patients-tools">
-        <label class="search-label">Search
-          <input id="patientSearch" type="search" placeholder="Bed, ID or diagnosis" autocomplete="off">
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Admit Patient Dialog -->
+  <dialog id="admitDialog" class="modal">
+    <form id="admitForm" class="modal-form">
+      <div class="modal-head">
+        <h2>Admit synthetic patient</h2>
+        <button type="button" class="icon-btn" id="admitCloseX" aria-label="Close">
+          <svg class="lucide" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <p class="modal-note">Assigns a ward bed and opens a private patient memory scope. Approved ward rules apply automatically.</p>
+      <div class="form-grid-2">
+        <label>Age (18–110)
+          <input name="age" type="number" min="18" max="110" required value="74">
         </label>
-        <label class="search-label">Status
-          <select id="patientFilter">
-            <option value="all">All</option>
-            <option value="admitted">On the ward</option>
-            <option value="discharged">Discharged</option>
+        <label>Sex
+          <select name="sex">
+            <option value="F">Female (F)</option>
+            <option value="M">Male (M)</option>
           </select>
         </label>
       </div>
-      <div id="patientBanner" class="patient-banner" hidden></div>
-      <div id="patientList" class="patient-list"><p class="muted">Loading patients…</p></div>
-      <p id="patientEmpty" class="empty-state" hidden>No patients match this search.</p>
-    </section>
-
-
-    <section class="view" id="view-dashboard"><div id="dashBody"><p class="muted">Loading dashboard…</p></div></section>
-    <section class="view" id="view-chart">
-      <div class="patients-head"><div><p class="tool-label">Patient chart · synthetic</p><h2>Chart</h2></div>
-        <label class="search-label">Patient <select id="chartPatient"></select></label></div>
-      <div id="chartBanner" class="patient-banner"></div>
-      <nav class="chart-tabs" id="chartTabs">
-        <button type="button" data-chart="summary" class="on">Summary</button>
-        <button type="button" data-chart="vitals">Vitals</button>
-        <button type="button" data-chart="mar">Medications</button>
-        <button type="button" data-chart="notes">Notes</button>
-        <button type="button" data-chart="tasks">Orders / tasks</button>
-        <button type="button" data-chart="timeline">Timeline</button>
-      </nav>
-      <div id="chartBody"></div>
-    </section>
-    <section class="view" id="view-ipass">
-      <div class="patients-head"><div><p class="tool-label">I-PASS · synthetic</p><h2>Handover</h2></div>
-        <label class="search-label">Patient <select id="ipassPatient"></select></label></div>
-      <div id="ipassBody"></div>
-      <button class="btn primary" id="printIpass" type="button">Print handover</button>
-    </section>
-    <section class="view" id="view-memory"><div id="memoryBody"><p class="muted">Loading ward memory…</p></div></section>
-
-    <section class="view" id="view-timeline">
-      <div class="panel glass">
-        <div class="panel-head">
-          <div>
-            <p class="kicker">Three shifts</p>
-            <h2>What stayed, and what a later fact replaced</h2>
-          </div>
-          <button class="btn" id="timelineBtn" type="button">Load timeline</button>
-        </div>
-        <div id="timeline"></div>
-      </div>
-    </section>
-
-
-    <section class="view" id="view-why">
-      <div class="panel glass">
-        <div class="panel-head">
-          <div>
-            <p class="kicker">Decision trace</p>
-            <h2>Why was this decided?</h2>
-          </div>
-          <div class="inline">
-            <label for="whySelect">Decision</label>
-            <select id="whySelect"></select>
-            <button class="btn" id="whyBtn" type="button">Reconstruct</button>
-          </div>
-        </div>
-        <div id="why"></div>
-      </div>
-    </section>
-
-    <section class="view" id="view-ledger">
-      <div class="panel glass">
-        <div class="panel-head">
-          <div>
-            <p class="kicker">Governance</p>
-            <h2>Access ledger</h2>
-          </div>
-          <div class="inline">
-            <button class="btn" id="ledgerBtn" type="button">Refresh ledger</button>
-            <button class="btn amber" id="exportBtn" type="button">Export as Meko artifact</button>
-          </div>
-        </div>
-        <p class="muted" id="artifactNote"></p>
-        <div class="patients-tools">
-          <label class="search-label">Role <select id="ledgerRoleFilter"><option value="">All roles</option><option value="nurse">Nurse</option><option value="physician">Doctor</option><option value="pharmacist">Pharmacist</option><option value="billing">Billing</option><option value="ward_manager">Ward manager</option></select></label>
-          <label class="search-label">Patient <input id="ledgerPatientFilter" placeholder="P-001"></label>
-          <button class="btn" id="ledgerCsv" type="button">Download CSV</button>
-        </div>
-        <div class="table-wrap" id="ledger"></div>
-      </div>
-    </section>
-
-    <section class="view" id="view-benchmark">
-      <div class="panel glass">
-        <div class="panel-head">
-          <div>
-            <p class="kicker">Measured, not claimed</p>
-            <h2>With and without shared memory</h2>
-          </div>
-          <button class="btn amber" id="benchBtn" type="button">Run 5 comparisons</button>
-        </div>
-        <div id="bench"></div>
-      </div>
-    </section>
-  </main>
-  <script type="module" src="./app.js"></script>
-
-  <details class="info-sheet">
-    <summary>Demo details</summary>
-    <p><span class="badge" data-db-foot>Database</span> <span class="badge">Synthetic data · not for clinical use</span></p>
-    <p class="muted">Recorded demo · real Meko + YugabyteDB trace · not a live server</p>
-    <button class="btn ghost" data-reset-foot type="button">Reset demo</button>
-  </details>
-
-  <dialog id="admitDialog" class="modal-sheet">
-    <form id="admitForm" method="dialog">
-      <h2>Admit patient</h2>
-      <p class="patients-note">Synthetic admission. Not for clinical use.</p>
-      <label>Age <input name="age" type="number" min="18" max="110" required inputmode="numeric"></label>
-      <label>Sex
-        <select name="sex" required>
-          <option value="">Choose</option>
-          <option value="F">Female</option>
-          <option value="M">Male</option>
-        </select>
+      <label>Working diagnosis
+        <input name="diagnosis" type="text" required placeholder="e.g. Heart failure, COPD exacerbation">
       </label>
-      <label>Admitting diagnosis
-        <select name="diagnosis" required>
-          <option value="">Choose</option>
-          <option>Heart failure</option>
-          <option>COPD exacerbation</option>
-          <option>Pneumonia</option>
-          <option>Cellulitis</option>
-          <option>Atrial fibrillation</option>
-          <option>Post-op</option>
-        </select>
+      <label>Current medications
+        <input name="medications" type="text" placeholder="e.g. bisoprolol 5 mg, furosemide 40 mg">
       </label>
-      <label>Current medicines
-        <select name="medications" required>
-          <option value="">Choose</option>
-          <option value="metoprolol">metoprolol 50 mg twice daily (beta-blocker)</option>
-          <option value="bisoprolol">bisoprolol 2.5 mg daily (beta-blocker)</option>
-          <option value="atenolol">atenolol 25 mg daily (beta-blocker)</option>
-          <option value="warfarin">warfarin 3 mg daily</option>
-          <option value="furosemide">furosemide 40 mg daily</option>
-          <option value="none">None recorded</option>
-        </select>
+      <label>Assign bed
+        <select name="bed" id="admitBed"></select>
       </label>
-      <label>Bed <select name="bed" id="admitBed"></select></label>
-      <p id="admitError" class="form-error" hidden></p>
-      <div class="sheet-actions">
-        <button class="btn ghost" id="admitCancel" type="button">Cancel</button>
-        <button class="btn primary" type="submit">Admit to ward</button>
+      <p class="form-error" id="admitError" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="admitCancel">Cancel</button>
+        <button type="submit" class="btn primary">Admit patient</button>
       </div>
     </form>
   </dialog>
-  <dialog id="dischargeDialog" class="modal-sheet">
-    <form method="dialog">
-      <h2>Discharge patient</h2>
-      <p id="dischargeText"></p>
-      <div class="sheet-actions">
-        <button class="btn ghost" value="cancel">Cancel</button>
-        <button class="btn primary" id="dischargeConfirm" value="confirm" type="button">Discharge</button>
+
+  <!-- Discharge Confirmation Dialog -->
+  <dialog id="dischargeDialog" class="modal">
+    <div class="modal-form">
+      <div class="modal-head">
+        <h2>Discharge patient</h2>
       </div>
-    </form>
-  </dialog>
-  <div id="toast" class="toast" hidden role="status"></div>
-  <script type="module" src="./clinical.js"></script>
-<dialog id="marDialog" class="modal-sheet">
-  <form method="dialog" id="marForm">
-    <h2>Five rights check</h2>
-    <p id="marDrug" class="patients-note"></p>
-    <label><input type="checkbox" name="patient"> Right patient</label>
-    <label><input type="checkbox" name="medicine"> Right medicine</label>
-    <label><input type="checkbox" name="dose"> Right dose</label>
-    <label><input type="checkbox" name="route"> Right route</label>
-    <label><input type="checkbox" name="time"> Right time</label>
-    <label>Reason, if held or refused <input name="reason" maxlength="160"></label>
-    <p id="marFormError" class="form-error"></p>
-    <div class="sheet-actions">
-      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
-      <button class="btn primary" id="marConfirm" value="ok" type="submit">Record dose</button>
+      <p id="dischargeText" class="modal-note"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="dischargeCancel">Cancel</button>
+        <button type="button" class="btn danger" id="dischargeConfirm">Confirm discharge</button>
+      </div>
     </div>
-  </form>
-</dialog>
+  </dialog>
+
+  <!-- Transfer Bed Dialog -->
+  <dialog id="transferDialog" class="modal">
+    <form id="transferForm" class="modal-form">
+      <div class="modal-head">
+        <h2>Transfer bed</h2>
+      </div>
+      <p id="transferText" class="modal-note"></p>
+      <label>Destination free bed
+        <select name="bed" id="transferBedSelect" required></select>
+      </label>
+      <p class="form-error" id="transferError" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="transferCancel">Cancel</button>
+        <button type="submit" class="btn primary">Confirm transfer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MAR Five Rights Dialog -->
+  <dialog id="marDialog" class="modal">
+    <form id="marForm" method="dialog" class="modal-form">
+      <div class="modal-head">
+        <h2 id="marDialogTitle">Record medicine administration</h2>
+      </div>
+      <p id="marDialogDesc" class="modal-note"></p>
+      <div class="five-rights-box">
+        <span class="fr-title">Five Rights safety check</span>
+        <div class="fr-grid">
+          <label class="check-row"><input type="checkbox" name="r_patient" required> Right patient</label>
+          <label class="check-row"><input type="checkbox" name="r_drug" required> Right medicine</label>
+          <label class="check-row"><input type="checkbox" name="r_dose" required> Right dose</label>
+          <label class="check-row"><input type="checkbox" name="r_route" required> Right route</label>
+          <label class="check-row"><input type="checkbox" name="r_time" required> Right time</label>
+        </div>
+      </div>
+      <label>Clinical reason <span id="marReasonReq" class="muted">(required for hold or refusal)</span>
+        <input type="text" name="reason" id="marReasonInput" placeholder="e.g. Resting HR 51 bpm, below 55 bpm ward rule">
+      </label>
+      <p id="marFormError" class="form-error" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="marCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="marSubmitBtn">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./clinical.js"></script>
 </body>
 </html>

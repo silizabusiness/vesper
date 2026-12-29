@@ -1076,8 +1076,8 @@ async function ensureRegistry() {
     rule_applied BOOLEAN NOT NULL DEFAULT false,
     rule_citation TEXT
   )`);
-  const n = (await q("SELECT count(*)::int AS n FROM ward_registry")).rows[0].n;
-  if (n > 0) return;
+  const hasP1 = (await q("SELECT 1 FROM ward_registry WHERE patient_id='P-001'")).rows.length > 0;
+  if (hasP1) return;
   const seed = [
     ["P-002", 1, "F", 64, "Pneumonia, resolving", "2027-01-09 16:20+01", "nurse", "Stable", "none", false],
     ["P-003", 2, "M", 69, "COPD exacerbation", "2027-01-10 11:05+01", "physician", "Pending review", "none", false],
