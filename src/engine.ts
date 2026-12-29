@@ -13,7 +13,7 @@ const DATA = path.join(ROOT, "data");
 
 const usePostgresFallback = process.env.VESPER_DB === "postgres";
 
-function sslFromEnv(): false | { rejectUnauthorized: boolean } {
+function sslFromEnv(): false | { rejectUnauthorized: boolean; ca?: string } {
   const mode = (process.env.PGSSLMODE || "").toLowerCase();
   const url = process.env.DATABASE_URL || "";
   const urlMode = /[?&]sslmode=([^&]+)/.exec(url)?.[1]?.toLowerCase() || "";
@@ -22,13 +22,30 @@ function sslFromEnv(): false | { rejectUnauthorized: boolean } {
   const reject = process.env.PGSSLREJECTUNAUTHORIZED;
   // require encrypts but does not verify the certificate unless asked.
   const rejectUnauthorized = reject == null ? chosen === "verify-full" || chosen === "verify-ca" : reject !== "false" && reject !== "0";
-  return { rejectUnauthorized };
+  let ca: string | undefined;
+  if (process.env.PGSSLROOTCERT_B64) {
+    ca = Buffer.from(process.env.PGSSLROOTCERT_B64.trim(), "base64").toString("utf8");
+  } else if (process.env.PGSSLROOTCERT && fs.existsSync(process.env.PGSSLROOTCERT)) {
+    ca = fs.readFileSync(process.env.PGSSLROOTCERT, "utf8");
+  }
+  return ca ? { rejectUnauthorized, ca } : { rejectUnauthorized };
+}
+
+function cleanDatabaseUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    u.searchParams.delete("sslmode");
+    u.searchParams.delete("sslrootcert");
+    return u.toString();
+  } catch {
+    return raw;
+  }
 }
 
 function dbConfig(): pg.PoolConfig {
   const ssl = sslFromEnv();
   if (process.env.DATABASE_URL) {
-    return { connectionString: process.env.DATABASE_URL, ssl };
+    return { connectionString: ssl ? cleanDatabaseUrl(process.env.DATABASE_URL) : process.env.DATABASE_URL, ssl };
   }
   if (usePostgresFallback) {
     return {
@@ -948,7 +965,11 @@ export async function dbEngine() {
     return { engine: "YugabyteDB", version: yb[1], api: "YSQL", label: "YugabyteDB " + yb[1] + " · YSQL", raw: version };
   }
   const pgv = version.match(/PostgreSQL ([0-9.]+)/);
-  return { engine: "PostgreSQL", version: pgv ? pgv[1] : version, api: "PostgreSQL", label: "PostgreSQL " + (pgv ? pgv[1] : ""), raw: version };
+  const isAeon = /yugabyte\.cloud/i.test(process.env.DATABASE_URL || "");
+  const label = isAeon
+    ? "YugabyteDB Aeon · PG " + (pgv ? pgv[1] : "")
+    : "PostgreSQL " + (pgv ? pgv[1] : "");
+  return { engine: "PostgreSQL", version: pgv ? pgv[1] : version, api: "PostgreSQL", label, raw: version };
 }
 
 
@@ -1174,7 +1195,7 @@ async function ensureRegistry() {
   for (const row of seed) {
     await q(
       `INSERT INTO ward_registry (patient_id, bed, sex, age, diagnosis, admitted_at, attending_role, status, medications, beta_blocker)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (patient_id) DO NOTHING`,
       row,
     );
   }
