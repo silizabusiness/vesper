@@ -1,0 +1,1194 @@
+{
+  "reset": {
+    "synthetic": true,
+    "notice": "Synthetic data only. Not for clinical use.",
+    "role": "physician",
+    "phase": "seeded",
+    "patient": {
+      "patient_id": "P-001",
+      "display_name": "Synthetic patient A. (fictional)",
+      "ward": "Ward 4B",
+      "admitted_at": "2027-01-10T20:10:00.000Z"
+    },
+    "chart_visible": true,
+    "observations": [
+      {
+        "id": "1",
+        "observed_at": "2027-01-10T22:40:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 51,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "current"
+      },
+      {
+        "id": "2",
+        "observed_at": "2027-01-11T00:15:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 53,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "current"
+      },
+      {
+        "id": "3",
+        "observed_at": "2027-01-11T05:10:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 54,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "current"
+      },
+      {
+        "id": "4",
+        "observed_at": "2027-01-11T05:10:00.000Z",
+        "shift": "night",
+        "kind": "potassium",
+        "value": 5.9,
+        "unit": "mmol/L",
+        "source_agent": "lab-agent",
+        "status": "current"
+      }
+    ],
+    "medications": [
+      {
+        "drug": "metoprolol",
+        "dose": "50 mg twice daily",
+        "status": "active"
+      },
+      {
+        "drug": "spironolactone",
+        "dose": "25 mg daily",
+        "status": "active"
+      },
+      {
+        "drug": "warfarin",
+        "dose": "3 mg daily",
+        "status": "active"
+      }
+    ],
+    "memories": [],
+    "decisions": [],
+    "events": [
+      {
+        "id": "1",
+        "at": "2027-01-10T20:10:00.000Z",
+        "shift": "admission",
+        "actor_role": "physician",
+        "title": "Admission",
+        "detail": "Synthetic patient P-001 admitted to ward 4B.",
+        "status": "current"
+      },
+      {
+        "id": "2",
+        "at": "2027-01-10T22:40:00.000Z",
+        "shift": "night",
+        "actor_role": "nurse",
+        "title": "Heart rate 51 bpm",
+        "detail": "Resting heart rate below the 55 bpm hold threshold.",
+        "status": "current"
+      }
+    ],
+    "packs": {
+      "clinical": {
+        "id": "81a3bfd6-beff-4bbf-a801-a305e0d46137",
+        "conv": "96f0c165ca6deb8a07694a3518b092e9"
+      },
+      "pharmacy": {
+        "id": "8eaf3e99-9e64-4773-9181-6a6718e0f832",
+        "conv": "6c8c4c1742ef45e2317a9ae80d55e3a2"
+      },
+      "billing": {
+        "id": "992cd79c-411a-4163-b266-d1c2c7047440",
+        "conv": "cd05a9030722c55202d31887394b249c"
+      },
+      "collective": {
+        "id": "5e3f9ea2-1fdc-4533-97ef-8c695b207c81",
+        "conv": "d3a9d4f56e18708068fef98e12e4a6fd"
+      }
+    },
+    "database": "vesper_app",
+    "engine": {
+      "engine": "YugabyteDB",
+      "version": "2024.2.9.1",
+      "api": "YSQL",
+      "label": "YugabyteDB 2024.2.9.1 \u00b7 YSQL",
+      "raw": "PostgreSQL 11.2-YB-2024.2.9.1-b0 on x86_64-pc-linux-gnu, compiled by clang version 17.0.6 (https://github.com/yugabyte/llvm-project.git 9b881774e40024e901fc6f3d313607b071c08631), 64-bit"
+    }
+  },
+  "night": {
+    "decision": {
+      "id": "1",
+      "at": "2026-12-29T01:51:21.010Z",
+      "patient_id": "P-001",
+      "shift": "night",
+      "agent_id": "nurse-agent",
+      "role": "nurse",
+      "kind": "hold_metoprolol",
+      "decision": "Hold metoprolol.",
+      "evidence": "Resting heart rate 51 bpm at 23:40.",
+      "rule_text": "Hold metoprolol if resting heart rate is below 55 bpm.",
+      "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+      "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389",
+      "observation_id": "1",
+      "status": "current"
+    },
+    "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389",
+    "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+    "memory": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+    "learned_by": "nurse-agent"
+  },
+  "handover": {
+    "learned_by": "nurse-agent",
+    "memory": {
+      "id": "1",
+      "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389",
+      "datapack": "clinical",
+      "learned_by": "nurse-agent",
+      "role": "nurse",
+      "shift": "night",
+      "body": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+      "status": "private",
+      "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+      "supersedes": null
+    },
+    "hits": [
+      {
+        "source": "knowledge_base",
+        "text": "Document: guideline\nSection: Synthetic hold guideline \u2014 Vesper ward 4B\n\nNot for clinical use. Fictional training text.\n\nHold metoprolol if resting heart rate is below 55 bpm.\nHold spironolactone and flag for review if potassium is 5.5 mmol/L or higher.\nWarfarin requires a current INR; if no INR is recorded, flag missing information.\nA later observation may supersede an earlier hold when the measured value no longer meets the hold rule.",
+        "learned_by": null,
+        "memory_id": "0206a786-3d07-419f-9ecd-dad28664c453"
+      },
+      {
+        "source": "knowledge_base",
+        "text": "Document: admission\nSection: Synthetic admission note \u2014 patient P-001\n\nNot for clinical use. Fictional.\n\nP-001 was admitted to ward 4B on 10 January 2027 at 21:10.\nHome medicines continued: metoprolol 50 mg twice daily, spironolactone 25 mg daily, warfarin 3 mg daily.\nNight observations at 23:40 recorded a resting heart rate of 51 bpm.\nMorning laboratory potassium was 5.9 mmol/L. No INR result is on file.",
+        "learned_by": null,
+        "memory_id": "94048486-a9f9-4e39-8fed-4979483e92c8"
+      },
+      {
+        "source": "memory",
+        "text": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "learned_by": "nurse-agent",
+        "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389"
+      }
+    ],
+    "token_savings": {
+      "total_tokens": 2000,
+      "knowledge_base": {
+        "tokens_sent": 2000,
+        "tokens_saved": 0
+      },
+      "memory": {
+        "tokens_sent": 200,
+        "tokens_saved": 1800
+      },
+      "tokens_saved": 800
+    },
+    "query": "night nurse held metoprolol heart rate"
+  },
+  "promote_nurse": {
+    "denied": true,
+    "error": "Only medicine may approve and promote a learning."
+  },
+  "promote": {
+    "promoted": true,
+    "text": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+    "collective_memory_id": "93667617-c095-486e-9ee3-e97271988cd7",
+    "learned_by": "nurse-agent",
+    "approved_by": "physician-agent"
+  },
+  "collective_pharmacist": {
+    "approved": [
+      {
+        "id": "2",
+        "memory_id": "93667617-c095-486e-9ee3-e97271988cd7",
+        "datapack": "collective",
+        "learned_by": "nurse-agent",
+        "role": "physician",
+        "shift": "day",
+        "body": "Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "approved",
+        "conversation_id": "b22fa578c9ac45b5a7349ab15dc3f5ea",
+        "supersedes": null
+      }
+    ],
+    "hits": [
+      {
+        "source": "knowledge_base",
+        "text": "Document: guideline\nSection: Synthetic hold guideline \u2014 Vesper ward 4B\n\nNot for clinical use. Fictional training text.\n\nHold metoprolol if resting heart rate is below 55 bpm.\nHold spironolactone and flag for review if potassium is 5.5 mmol/L or higher.\nWarfarin requires a current INR; if no INR is recorded, flag missing information.\nA later observation may supersede an earlier hold when the measured value no longer meets the hold rule.",
+        "learned_by": null
+      },
+      {
+        "source": "memory",
+        "text": "Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "learned_by": null
+      }
+    ],
+    "learned_by": "nurse-agent"
+  },
+  "chart_billing": {
+    "denied": true,
+    "error": "Clinical chart is limited to nursing and medicine."
+  },
+  "chart_physician": {
+    "notes": [
+      {
+        "shift": "admission",
+        "author_role": "physician",
+        "body": "Synthetic admission: continue metoprolol, spironolactone and warfarin. Watch heart rate and potassium."
+      },
+      {
+        "shift": "night",
+        "author_role": "nurse",
+        "body": "Night note: resting heart rate 51 bpm at 23:40. Hold decision pending recording."
+      }
+    ],
+    "observations": [
+      {
+        "id": "1",
+        "observed_at": "2027-01-10T22:40:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 51,
+        "unit": "bpm",
+        "status": "current"
+      },
+      {
+        "id": "2",
+        "observed_at": "2027-01-11T00:15:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 53,
+        "unit": "bpm",
+        "status": "current"
+      },
+      {
+        "id": "3",
+        "observed_at": "2027-01-11T05:10:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 54,
+        "unit": "bpm",
+        "status": "current"
+      },
+      {
+        "id": "4",
+        "observed_at": "2027-01-11T05:10:00.000Z",
+        "shift": "night",
+        "kind": "potassium",
+        "value": 5.9,
+        "unit": "mmol/L",
+        "status": "current"
+      }
+    ],
+    "medications": [
+      {
+        "drug": "metoprolol",
+        "dose": "50 mg twice daily",
+        "status": "held"
+      },
+      {
+        "drug": "spironolactone",
+        "dose": "25 mg daily",
+        "status": "active"
+      },
+      {
+        "drug": "warfarin",
+        "dose": "3 mg daily",
+        "status": "active"
+      }
+    ]
+  },
+  "billing": {
+    "items": [
+      {
+        "code": "WARD-4B",
+        "description": "Ward stay, synthetic tariff",
+        "amount_eur": 420
+      },
+      {
+        "code": "LAB-K",
+        "description": "Potassium panel, synthetic tariff",
+        "amount_eur": 18.5
+      }
+    ]
+  },
+  "reconcile": {
+    "findings": [
+      {
+        "type": "conflict",
+        "title": "Potassium and spironolactone",
+        "detail": "Potassium is 5.9 mmol/L, at or above 5.5 mmol/L, and spironolactone is active.",
+        "rule": "Hold spironolactone and flag for review if potassium is 5.5 mmol/L or higher.",
+        "observation_id": "4",
+        "sql_value": 5.9,
+        "sql_unit": "mmol/L"
+      },
+      {
+        "type": "missing",
+        "title": "INR not recorded",
+        "detail": "Warfarin is active and no INR observation exists for P-001.",
+        "rule": "Warfarin requires a current INR; if no INR is recorded, flag missing information.",
+        "observation_id": null,
+        "sql_value": null,
+        "sql_unit": null
+      }
+    ],
+    "medications": [
+      {
+        "drug": "metoprolol",
+        "dose": "50 mg twice daily",
+        "status": "held"
+      },
+      {
+        "drug": "spironolactone",
+        "dose": "25 mg daily",
+        "status": "active"
+      },
+      {
+        "drug": "warfarin",
+        "dose": "3 mg daily",
+        "status": "active"
+      }
+    ],
+    "approved_learning": [
+      {
+        "body": "Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "learned_by": "nurse-agent",
+        "status": "approved"
+      }
+    ],
+    "guideline_cited": true,
+    "guideline_excerpt": "{\"results\":[{\"id\":\"d23dbaff-bef8-4e47-b05f-f46443be409f\",\"chunk_text\":\"Document: guideline\\nSection: Synthetic hold guideline \u2014 Vesper ward 4B\\n\\nNot for clinical use. Fictional training text.\\n\\nHold metoprolol if resting heart rate is below 55 bpm.\\nHold spironolactone and flag for review if potassium is 5.5 mmol/L or higher.\\nWarfarin requires a current INR; if no INR is recorded, flag missing information.\\nA later observation may supersede an earlier hold when the measured value no longer meets the hold rule.\",\"document_id\":\"d9c1d451-e982-49be-bc23-161b73b21b11\",\"metadata_filters\":{},\"distance\":0.6416513323783875,\"match_type\":\"hybrid\",\"rerank_score\":0.9875981116871426,\"rank\":13.448338050410825}],\"count\":1}",
+    "decision": {
+      "id": "3",
+      "at": "2026-12-29T01:51:21.418Z",
+      "patient_id": "P-001",
+      "shift": "day",
+      "agent_id": "pharmacist-agent",
+      "role": "pharmacist",
+      "kind": "reconcile",
+      "decision": "Potassium and spironolactone; INR not recorded",
+      "evidence": "Potassium 5.9 mmol/L. INR rows: 0. Metoprolol status: held.",
+      "rule_text": "Hold spironolactone and flag for review if potassium is 5.5 mmol/L or higher. Warfarin requires a current INR; if no INR is recorded, flag missing information.",
+      "conversation_id": null,
+      "memory_id": null,
+      "observation_id": "4",
+      "status": "current"
+    }
+  },
+  "why": {
+    "decision": {
+      "id": "1",
+      "at": "2026-12-29T01:51:21.010Z",
+      "patient_id": "P-001",
+      "shift": "night",
+      "agent_id": "nurse-agent",
+      "role": "nurse",
+      "kind": "hold_metoprolol",
+      "decision": "Hold metoprolol.",
+      "evidence": "Resting heart rate 51 bpm at 23:40.",
+      "rule_text": "Hold metoprolol if resting heart rate is below 55 bpm.",
+      "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+      "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389",
+      "observation_id": "1",
+      "status": "current"
+    },
+    "observation": {
+      "id": "1",
+      "observed_at": "2027-01-10T22:40:00.000Z",
+      "shift": "night",
+      "kind": "heart_rate",
+      "value": 51,
+      "unit": "bpm",
+      "source_agent": "nurse-agent",
+      "status": "current"
+    },
+    "rule": "Hold metoprolol if resting heart rate is below 55 bpm.",
+    "memories": [
+      {
+        "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389",
+        "datapack": "clinical",
+        "learned_by": "nurse-agent",
+        "shift": "night",
+        "body": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "promoted"
+      },
+      {
+        "memory_id": "93667617-c095-486e-9ee3-e97271988cd7",
+        "datapack": "collective",
+        "learned_by": "nurse-agent",
+        "shift": "day",
+        "body": "Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "approved"
+      }
+    ],
+    "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+    "turns": [
+      {
+        "input": "Start of night shift, ward 4B.",
+        "output": "Handover received for synthetic patient P-001. Medicines listed: metoprolol, spironolactone, warfarin. No new orders overnight.",
+        "reasoning": "The incoming nurse restates the standing list so the shift starts from the same record."
+      },
+      {
+        "input": "22:05 comfort round.",
+        "output": "Patient resting. No chest pain reported. Fluids as charted. Call bell within reach.",
+        "reasoning": "Routine round, no change to medicines."
+      },
+      {
+        "input": "22:40 family question about visiting hours.",
+        "output": "Visiting hours explained. No clinical change.",
+        "reasoning": "Administrative exchange, not a medication decision."
+      },
+      {
+        "input": "23:10 blood pressure check.",
+        "output": "Blood pressure 118/72. Patient comfortable. Continue observations.",
+        "reasoning": "Blood pressure is not the hold criterion for metoprolol."
+      },
+      {
+        "input": "23:40 resting heart rate.",
+        "output": "Resting heart rate 51 bpm. Ward guideline: hold metoprolol if resting heart rate is below 55 bpm.",
+        "reasoning": "The measured rate is below the written threshold, so the dose is held and the reason is recorded."
+      },
+      {
+        "input": "23:48 record the hold.",
+        "output": "Metoprolol 50 mg held. Reason: resting heart rate 51 bpm is below 55 bpm. Physician to review at the morning handover.",
+        "reasoning": "The decision is tied to the observation and the guideline, and it must survive the handover."
+      },
+      {
+        "input": "01:15 repeat observations.",
+        "output": "Heart rate 53 bpm, still below 55. Hold maintained. Patient sleeping.",
+        "reasoning": "The later night value does not reverse the hold."
+      },
+      {
+        "input": "03:00 night medication round.",
+        "output": "Spironolactone not yet due. Warfarin evening dose already given earlier. No INR on the chart.",
+        "reasoning": "Missing INR is noted for the day team."
+      },
+      {
+        "input": "05:30 morning bloods returned.",
+        "output": "Potassium 5.9 mmol/L. Guideline: hold spironolactone and flag for review if potassium is 5.5 mmol/L or higher.",
+        "reasoning": "The laboratory value crosses the potassium threshold."
+      },
+      {
+        "input": "06:10 heart rate.",
+        "output": "Heart rate 54 bpm. Still below 55. Metoprolol remains held.",
+        "reasoning": "The morning rate remains under the threshold."
+      },
+      {
+        "input": "06:40 prepare handover.",
+        "output": "For the day team: metoprolol held for heart rate 51 bpm; potassium 5.9 mmol/L with spironolactone still listed active; INR not recorded for warfarin.",
+        "reasoning": "The handover should carry the learned hold and the open flags, not only the raw chart."
+      },
+      {
+        "input": "07:00 end of night shift.",
+        "output": "Night shift closed. Learning stored for the day handover.",
+        "reasoning": "The next shift should retrieve the learning instead of reconstructing it from the whole night."
+      }
+    ],
+    "reconstruction": [
+      {
+        "step": "Decision",
+        "text": "Hold metoprolol."
+      },
+      {
+        "step": "Who recorded it",
+        "text": "nurse-agent (nurse), shift night"
+      },
+      {
+        "step": "Exact SQL value",
+        "text": "heart_rate = 51 bpm (observation 1, current)"
+      },
+      {
+        "step": "Rule cited",
+        "text": "Hold metoprolol if resting heart rate is below 55 bpm."
+      },
+      {
+        "step": "Memory",
+        "text": "nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold. \u00b7 nurse-agent: Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold."
+      },
+      {
+        "step": "Conversation trace",
+        "text": "12 stored turns, including reasoning."
+      }
+    ]
+  },
+  "ledger_export": {
+    "content_hash": "a68e48a4691a0826d5810ae7037c1a71a90c349d1831db71830b0a4babfa5e23",
+    "bytes": 4119,
+    "read_back_matches": true,
+    "read_back_preview": "{\n  \"notice\": \"Synthetic access ledger. Not for clinical use.\",\n  \"rows\": [\n    {\n      \"id\": \"1\",\n      \"at\": \"2026-12-29T01:51:20.785Z\",\n      \"role\": \"physician\",\n      \"agent_id\": \"physician-agent\",\n      \"datapack\": \"clinical\",\n      \"action\": \"reset\",\n      \"decision\": \"all"
+  },
+  "ledger": {
+    "rows": [
+      {
+        "id": "1",
+        "at": "2026-12-29T01:51:20.785Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "clinical",
+        "action": "reset",
+        "decision": "allowed",
+        "reason": "Synthetic case restored. Not for clinical use.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "2",
+        "at": "2026-12-29T01:51:20.848Z",
+        "role": "nurse",
+        "agent_id": "nurse-agent",
+        "datapack": "clinical",
+        "action": "record_night",
+        "decision": "allowed",
+        "reason": "Role nurse is permitted to record_night.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "3",
+        "at": "2026-12-29T01:51:21.038Z",
+        "role": "nurse",
+        "agent_id": "nurse-agent",
+        "datapack": "clinical",
+        "action": "memory_add",
+        "decision": "allowed",
+        "reason": "Night learning stored in the clinical datapack.",
+        "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+        "memory_ids": "8669cd5c-5923-4cbf-a604-69efa7dde389"
+      },
+      {
+        "id": "4",
+        "at": "2026-12-29T01:51:21.044Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "clinical",
+        "action": "open_handover",
+        "decision": "allowed",
+        "reason": "Role physician is permitted to open_handover.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "5",
+        "at": "2026-12-29T01:51:21.198Z",
+        "role": "nurse",
+        "agent_id": "nurse-agent",
+        "datapack": "clinical",
+        "action": "promote",
+        "decision": "denied",
+        "reason": "Only medicine may approve and promote a learning.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "6",
+        "at": "2026-12-29T01:51:21.201Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "clinical",
+        "action": "promote",
+        "decision": "allowed",
+        "reason": "Role physician is permitted to promote.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "7",
+        "at": "2026-12-29T01:51:21.269Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "clinical",
+        "action": "memory_promote",
+        "decision": "allowed",
+        "reason": "Physician promoted the memory inside the clinical datapack and copied the approved text to the collective datapack.",
+        "conversation_id": "c424e64a1054344c093837765e1ee1c0",
+        "memory_ids": "8669cd5c-5923-4cbf-a604-69efa7dde389"
+      },
+      {
+        "id": "8",
+        "at": "2026-12-29T01:51:21.280Z",
+        "role": "pharmacist",
+        "agent_id": "pharmacist-agent",
+        "datapack": "collective",
+        "action": "read_collective",
+        "decision": "allowed",
+        "reason": "Role pharmacist is permitted to read_collective.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "9",
+        "at": "2026-12-29T01:51:21.335Z",
+        "role": "billing",
+        "agent_id": "billing-agent",
+        "datapack": "clinical",
+        "action": "read_chart",
+        "decision": "denied",
+        "reason": "Clinical chart is limited to nursing and medicine.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "10",
+        "at": "2026-12-29T01:51:21.342Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "clinical",
+        "action": "read_chart",
+        "decision": "allowed",
+        "reason": "Role physician is permitted to read_chart.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "11",
+        "at": "2026-12-29T01:51:21.373Z",
+        "role": "billing",
+        "agent_id": "billing-agent",
+        "datapack": "billing",
+        "action": "read_billing",
+        "decision": "allowed",
+        "reason": "Role billing is permitted to read_billing.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "12",
+        "at": "2026-12-29T01:51:21.392Z",
+        "role": "pharmacist",
+        "agent_id": "pharmacist-agent",
+        "datapack": "collective",
+        "action": "reconcile",
+        "decision": "allowed",
+        "reason": "Role pharmacist is permitted to reconcile.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "13",
+        "at": "2026-12-29T01:51:21.433Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "clinical",
+        "action": "why",
+        "decision": "allowed",
+        "reason": "Role physician is permitted to why.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "14",
+        "at": "2026-12-29T01:51:21.439Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "governance",
+        "action": "ledger",
+        "decision": "allowed",
+        "reason": "Role physician is permitted to ledger.",
+        "conversation_id": null,
+        "memory_ids": null
+      },
+      {
+        "id": "15",
+        "at": "2026-12-29T01:51:21.467Z",
+        "role": "physician",
+        "agent_id": "physician-agent",
+        "datapack": "governance",
+        "action": "ledger",
+        "decision": "allowed",
+        "reason": "Role physician is permitted to ledger.",
+        "conversation_id": null,
+        "memory_ids": null
+      }
+    ],
+    "artifacts": [
+      {
+        "content_hash": "a68e48a4691a0826d5810ae7037c1a71a90c349d1831db71830b0a4babfa5e23",
+        "filename": "vesper-access-ledger.json",
+        "at": "2026-12-29T01:51:21.454Z"
+      }
+    ]
+  },
+  "benchmark": {
+    "method": "Each run rebuilds the full night conversation with conversation_get (without shared memory) and retrieves a relevant slice with context_search (with shared memory). Tokens are counted with gpt-tokenizer (o200k_base) on the exact text that would be passed onward. Latency is wall-clock time of that retrieval on this machine. No language model is called. Meko's own token_savings field is reported separately and is not substituted for the tokenizer count.",
+    "runs": [
+      {
+        "run": 1,
+        "without_tokens": 618,
+        "with_tokens": 244,
+        "without_ms": 2.31,
+        "with_ms": 163.54,
+        "meko_token_savings": {
+          "total_tokens": 3000,
+          "knowledge_base": {
+            "tokens_sent": 3000,
+            "tokens_saved": 0
+          },
+          "tokens_saved": 1000
+        },
+        "turns": 12,
+        "hits": 3
+      },
+      {
+        "run": 2,
+        "without_tokens": 618,
+        "with_tokens": 244,
+        "without_ms": 2.08,
+        "with_ms": 133.64,
+        "meko_token_savings": {
+          "total_tokens": 3000,
+          "knowledge_base": {
+            "tokens_sent": 3000,
+            "tokens_saved": 0
+          },
+          "tokens_saved": 1000
+        },
+        "turns": 12,
+        "hits": 3
+      },
+      {
+        "run": 3,
+        "without_tokens": 618,
+        "with_tokens": 244,
+        "without_ms": 5.3,
+        "with_ms": 117.7,
+        "meko_token_savings": {
+          "total_tokens": 3000,
+          "knowledge_base": {
+            "tokens_sent": 3000,
+            "tokens_saved": 0
+          },
+          "tokens_saved": 1000
+        },
+        "turns": 12,
+        "hits": 3
+      },
+      {
+        "run": 4,
+        "without_tokens": 618,
+        "with_tokens": 244,
+        "without_ms": 1.83,
+        "with_ms": 141.18,
+        "meko_token_savings": {
+          "total_tokens": 3000,
+          "knowledge_base": {
+            "tokens_sent": 3000,
+            "tokens_saved": 0
+          },
+          "tokens_saved": 1000
+        },
+        "turns": 12,
+        "hits": 3
+      },
+      {
+        "run": 5,
+        "without_tokens": 618,
+        "with_tokens": 244,
+        "without_ms": 1.85,
+        "with_ms": 79.28,
+        "meko_token_savings": {
+          "total_tokens": 3000,
+          "knowledge_base": {
+            "tokens_sent": 3000,
+            "tokens_saved": 0
+          },
+          "tokens_saved": 1000
+        },
+        "turns": 12,
+        "hits": 3
+      }
+    ],
+    "summary": [
+      {
+        "mode": "with_shared_memory",
+        "n": 5,
+        "avg_tokens": "244.0",
+        "avg_latency_ms": "127.1",
+        "min_tokens": 244,
+        "max_tokens": 244
+      },
+      {
+        "mode": "without_shared_memory",
+        "n": 5,
+        "avg_tokens": "618.0",
+        "avg_latency_ms": "2.7",
+        "min_tokens": 618,
+        "max_tokens": 618
+      }
+    ]
+  },
+  "correction": {
+    "decision": {
+      "id": "4",
+      "at": "2026-12-29T01:51:22.290Z",
+      "patient_id": "P-001",
+      "shift": "next_night",
+      "agent_id": "nurse-agent",
+      "role": "nurse",
+      "kind": "correction",
+      "decision": "Supersede the earlier metoprolol hold.",
+      "evidence": "Next-night heart rate 62 bpm.",
+      "rule_text": "A later observation may supersede an earlier hold when the measured value no longer meets the hold rule.",
+      "conversation_id": "34393c24e13e79573e1a90f86be94354",
+      "memory_id": "31865767-af65-4dec-afb4-4e94b7e80de9",
+      "observation_id": "5",
+      "status": "current"
+    },
+    "observation": {
+      "id": "5",
+      "patient_id": "P-001",
+      "observed_at": "2027-01-11T22:10:00.000Z",
+      "shift": "next_night",
+      "kind": "heart_rate",
+      "value": 62,
+      "unit": "bpm",
+      "source_agent": "nurse-agent",
+      "status": "current"
+    },
+    "memory": "Correction for synthetic P-001: next-night resting heart rate is 62 bpm, not below 55 bpm. The earlier metoprolol hold is superseded."
+  },
+  "timeline": {
+    "events": [
+      {
+        "id": "1",
+        "at": "2027-01-10T20:10:00.000Z",
+        "shift": "admission",
+        "actor_role": "physician",
+        "title": "Admission",
+        "detail": "Synthetic patient P-001 admitted to ward 4B.",
+        "status": "current"
+      },
+      {
+        "id": "2",
+        "at": "2027-01-10T22:40:00.000Z",
+        "shift": "night",
+        "actor_role": "nurse",
+        "title": "Heart rate 51 bpm",
+        "detail": "Resting heart rate below the 55 bpm hold threshold.",
+        "status": "current"
+      },
+      {
+        "id": "3",
+        "at": "2027-01-10T22:48:00.000Z",
+        "shift": "night",
+        "actor_role": "nurse",
+        "title": "Metoprolol held",
+        "detail": "Night nurse stored the hold as a clinical memory for the day handover.",
+        "status": "superseded"
+      },
+      {
+        "id": "4",
+        "at": "2027-01-11T06:30:00.000Z",
+        "shift": "day",
+        "actor_role": "physician",
+        "title": "Handover opened",
+        "detail": "Day shift recalled the night learning from Meko without re-entering it.",
+        "status": "current"
+      },
+      {
+        "id": "5",
+        "at": "2027-01-11T06:42:00.000Z",
+        "shift": "day",
+        "actor_role": "physician",
+        "title": "Learning approved",
+        "detail": "Physician promoted the night learning and shared the approved text in the collective datapack.",
+        "status": "current"
+      },
+      {
+        "id": "6",
+        "at": "2027-01-11T08:10:00.000Z",
+        "shift": "day",
+        "actor_role": "pharmacist",
+        "title": "Reconciliation",
+        "detail": "Pharmacy checked approved learning, potassium and missing INR.",
+        "status": "current"
+      },
+      {
+        "id": "7",
+        "at": "2027-01-11T22:10:00.000Z",
+        "shift": "next_night",
+        "actor_role": "nurse",
+        "title": "Correction: heart rate 62 bpm",
+        "detail": "The earlier hold is superseded by the later observation.",
+        "status": "current"
+      }
+    ],
+    "memories": [
+      {
+        "id": "1",
+        "datapack": "clinical",
+        "learned_by": "nurse-agent",
+        "shift": "night",
+        "body": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "superseded"
+      },
+      {
+        "id": "2",
+        "datapack": "collective",
+        "learned_by": "nurse-agent",
+        "shift": "day",
+        "body": "Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "approved"
+      },
+      {
+        "id": "3",
+        "datapack": "clinical",
+        "learned_by": "nurse-agent",
+        "shift": "next_night",
+        "body": "Correction for synthetic P-001: next-night resting heart rate is 62 bpm, not below 55 bpm. The earlier metoprolol hold is superseded.",
+        "status": "current"
+      }
+    ]
+  },
+  "state_after": {
+    "synthetic": true,
+    "notice": "Synthetic data only. Not for clinical use.",
+    "role": "physician",
+    "phase": "corrected",
+    "patient": {
+      "patient_id": "P-001",
+      "display_name": "Synthetic patient A. (fictional)",
+      "ward": "Ward 4B",
+      "admitted_at": "2027-01-10T20:10:00.000Z"
+    },
+    "chart_visible": true,
+    "observations": [
+      {
+        "id": "1",
+        "observed_at": "2027-01-10T22:40:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 51,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "superseded"
+      },
+      {
+        "id": "2",
+        "observed_at": "2027-01-11T00:15:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 53,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "superseded"
+      },
+      {
+        "id": "3",
+        "observed_at": "2027-01-11T05:10:00.000Z",
+        "shift": "night",
+        "kind": "heart_rate",
+        "value": 54,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "superseded"
+      },
+      {
+        "id": "4",
+        "observed_at": "2027-01-11T05:10:00.000Z",
+        "shift": "night",
+        "kind": "potassium",
+        "value": 5.9,
+        "unit": "mmol/L",
+        "source_agent": "lab-agent",
+        "status": "current"
+      },
+      {
+        "id": "5",
+        "observed_at": "2027-01-11T22:10:00.000Z",
+        "shift": "next_night",
+        "kind": "heart_rate",
+        "value": 62,
+        "unit": "bpm",
+        "source_agent": "nurse-agent",
+        "status": "current"
+      }
+    ],
+    "medications": [
+      {
+        "drug": "metoprolol",
+        "dose": "50 mg twice daily",
+        "status": "active"
+      },
+      {
+        "drug": "spironolactone",
+        "dose": "25 mg daily",
+        "status": "active"
+      },
+      {
+        "drug": "warfarin",
+        "dose": "3 mg daily",
+        "status": "active"
+      }
+    ],
+    "memories": [
+      {
+        "id": "1",
+        "memory_id": "8669cd5c-5923-4cbf-a604-69efa7dde389",
+        "datapack": "clinical",
+        "learned_by": "nurse-agent",
+        "role": "nurse",
+        "shift": "night",
+        "body": "Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "superseded"
+      },
+      {
+        "id": "2",
+        "memory_id": "93667617-c095-486e-9ee3-e97271988cd7",
+        "datapack": "collective",
+        "learned_by": "nurse-agent",
+        "role": "physician",
+        "shift": "day",
+        "body": "Approved learning for synthetic P-001, learned by nurse-agent: Synthetic P-001: night nurse held metoprolol because resting heart rate was 51 bpm, below the 55 bpm hold threshold.",
+        "status": "approved"
+      },
+      {
+        "id": "3",
+        "memory_id": "31865767-af65-4dec-afb4-4e94b7e80de9",
+        "datapack": "clinical",
+        "learned_by": "nurse-agent",
+        "role": "nurse",
+        "shift": "next_night",
+        "body": "Correction for synthetic P-001: next-night resting heart rate is 62 bpm, not below 55 bpm. The earlier metoprolol hold is superseded.",
+        "status": "current"
+      }
+    ],
+    "decisions": [
+      {
+        "id": "1",
+        "at": "2026-12-29T01:51:21.010Z",
+        "shift": "night",
+        "agent_id": "nurse-agent",
+        "role": "nurse",
+        "kind": "hold_metoprolol",
+        "decision": "Hold metoprolol.",
+        "status": "superseded"
+      },
+      {
+        "id": "2",
+        "at": "2026-12-29T01:51:21.254Z",
+        "shift": "day",
+        "agent_id": "physician-agent",
+        "role": "physician",
+        "kind": "promote",
+        "decision": "Approve and promote the night learning.",
+        "status": "current"
+      },
+      {
+        "id": "3",
+        "at": "2026-12-29T01:51:21.418Z",
+        "shift": "day",
+        "agent_id": "pharmacist-agent",
+        "role": "pharmacist",
+        "kind": "reconcile",
+        "decision": "Potassium and spironolactone; INR not recorded",
+        "status": "current"
+      },
+      {
+        "id": "4",
+        "at": "2026-12-29T01:51:22.290Z",
+        "shift": "next_night",
+        "agent_id": "nurse-agent",
+        "role": "nurse",
+        "kind": "correction",
+        "decision": "Supersede the earlier metoprolol hold.",
+        "status": "current"
+      }
+    ],
+    "events": [
+      {
+        "id": "1",
+        "at": "2027-01-10T20:10:00.000Z",
+        "shift": "admission",
+        "actor_role": "physician",
+        "title": "Admission",
+        "detail": "Synthetic patient P-001 admitted to ward 4B.",
+        "status": "current"
+      },
+      {
+        "id": "2",
+        "at": "2027-01-10T22:40:00.000Z",
+        "shift": "night",
+        "actor_role": "nurse",
+        "title": "Heart rate 51 bpm",
+        "detail": "Resting heart rate below the 55 bpm hold threshold.",
+        "status": "current"
+      },
+      {
+        "id": "3",
+        "at": "2027-01-10T22:48:00.000Z",
+        "shift": "night",
+        "actor_role": "nurse",
+        "title": "Metoprolol held",
+        "detail": "Night nurse stored the hold as a clinical memory for the day handover.",
+        "status": "superseded"
+      },
+      {
+        "id": "4",
+        "at": "2027-01-11T06:30:00.000Z",
+        "shift": "day",
+        "actor_role": "physician",
+        "title": "Handover opened",
+        "detail": "Day shift recalled the night learning from Meko without re-entering it.",
+        "status": "current"
+      },
+      {
+        "id": "5",
+        "at": "2027-01-11T06:42:00.000Z",
+        "shift": "day",
+        "actor_role": "physician",
+        "title": "Learning approved",
+        "detail": "Physician promoted the night learning and shared the approved text in the collective datapack.",
+        "status": "current"
+      },
+      {
+        "id": "6",
+        "at": "2027-01-11T08:10:00.000Z",
+        "shift": "day",
+        "actor_role": "pharmacist",
+        "title": "Reconciliation",
+        "detail": "Pharmacy checked approved learning, potassium and missing INR.",
+        "status": "current"
+      },
+      {
+        "id": "7",
+        "at": "2027-01-11T22:10:00.000Z",
+        "shift": "next_night",
+        "actor_role": "nurse",
+        "title": "Correction: heart rate 62 bpm",
+        "detail": "The earlier hold is superseded by the later observation.",
+        "status": "current"
+      }
+    ],
+    "packs": {
+      "clinical": {
+        "id": "81a3bfd6-beff-4bbf-a801-a305e0d46137",
+        "conv": "96f0c165ca6deb8a07694a3518b092e9"
+      },
+      "pharmacy": {
+        "id": "8eaf3e99-9e64-4773-9181-6a6718e0f832",
+        "conv": "6c8c4c1742ef45e2317a9ae80d55e3a2"
+      },
+      "billing": {
+        "id": "992cd79c-411a-4163-b266-d1c2c7047440",
+        "conv": "cd05a9030722c55202d31887394b249c"
+      },
+      "collective": {
+        "id": "5e3f9ea2-1fdc-4533-97ef-8c695b207c81",
+        "conv": "d3a9d4f56e18708068fef98e12e4a6fd"
+      }
+    },
+    "database": "vesper_app",
+    "engine": {
+      "engine": "YugabyteDB",
+      "version": "2024.2.9.1",
+      "api": "YSQL",
+      "label": "YugabyteDB 2024.2.9.1 \u00b7 YSQL",
+      "raw": "PostgreSQL 11.2-YB-2024.2.9.1-b0 on x86_64-pc-linux-gnu, compiled by clang version 17.0.6 (https://github.com/yugabyte/llvm-project.git 9b881774e40024e901fc6f3d313607b071c08631), 64-bit"
+    }
+  }
+}
