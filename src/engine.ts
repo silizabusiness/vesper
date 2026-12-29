@@ -11,19 +11,45 @@ const ROOT = path.resolve(HERE, "..");
 const DATA = path.join(ROOT, "data");
 
 const usePostgresFallback = process.env.VESPER_DB === "postgres";
-export const pool = new pg.Pool(usePostgresFallback ? {
-  host: process.env.PGHOST || "/var/run/postgresql",
-  database: process.env.PGDATABASE || "vesper_app",
-  user: process.env.PGUSER || "box",
-  password: process.env.PGPASSWORD,
-  port: process.env.PGPORT ? Number(process.env.PGPORT) : 5432,
-} : {
-  host: process.env.PGHOST || "127.0.0.1",
-  database: process.env.PGDATABASE || "vesper_app",
-  user: process.env.PGUSER || "yugabyte",
-  password: process.env.PGPASSWORD || "yugabyte",
-  port: process.env.PGPORT ? Number(process.env.PGPORT) : 5433,
-});
+
+function sslFromEnv(): false | { rejectUnauthorized: boolean } {
+  const mode = (process.env.PGSSLMODE || "").toLowerCase();
+  const url = process.env.DATABASE_URL || "";
+  const urlMode = /[?&]sslmode=([^&]+)/.exec(url)?.[1]?.toLowerCase() || "";
+  const chosen = mode || urlMode;
+  if (!chosen || chosen === "disable" || chosen === "allow" || chosen === "prefer") return false;
+  const reject = process.env.PGSSLREJECTUNAUTHORIZED;
+  // require encrypts but does not verify the certificate unless asked.
+  const rejectUnauthorized = reject == null ? chosen === "verify-full" || chosen === "verify-ca" : reject !== "false" && reject !== "0";
+  return { rejectUnauthorized };
+}
+
+function dbConfig(): pg.PoolConfig {
+  const ssl = sslFromEnv();
+  if (process.env.DATABASE_URL) {
+    return { connectionString: process.env.DATABASE_URL, ssl };
+  }
+  if (usePostgresFallback) {
+    return {
+      host: process.env.PGHOST || "/var/run/postgresql",
+      database: process.env.PGDATABASE || "vesper_app",
+      user: process.env.PGUSER || "box",
+      password: process.env.PGPASSWORD,
+      port: process.env.PGPORT ? Number(process.env.PGPORT) : 5432,
+      ssl,
+    };
+  }
+  return {
+    host: process.env.PGHOST || "127.0.0.1",
+    database: process.env.PGDATABASE || "vesper_app",
+    user: process.env.PGUSER || "yugabyte",
+    password: process.env.PGPASSWORD || "yugabyte",
+    port: process.env.PGPORT ? Number(process.env.PGPORT) : 5433,
+    ssl,
+  };
+}
+
+export const pool = new pg.Pool(dbConfig());
 
 type PackName = "clinical" | "pharmacy" | "billing" | "collective";
 type Packs = Record<PackName, { id: string; conv: string }>;
@@ -53,6 +79,14 @@ async function loadPacks(): Promise<Packs | null> {
   if (fs.existsSync(packsFile())) {
     packs = JSON.parse(fs.readFileSync(packsFile(), "utf8"));
     return packs;
+  }
+  try {
+    const row = await pool.query("SELECT value FROM demo_state WHERE key='datapacks'");
+    if (row.rows[0]?.value) {
+      packs = JSON.parse(row.rows[0].value);
+      return packs;
+    }
+  } catch {
   }
   return null;
 }
@@ -160,8 +194,8 @@ async function seedSql() {
     ('P-001','admission','physician','Synthetic admission: continue metoprolol, spironolactone and warfarin. Watch heart rate and potassium.'),
     ('P-001','night','nurse','Night note: resting heart rate 51 bpm at 23:40. Hold decision pending recording.')`);
   await q(`INSERT INTO billing_items (patient_id, code, description, amount_eur) VALUES
-    ('P-001','WARD-4B','Ward stay, synthetic tariff','420.00'),
-    ('P-001','LAB-K','Potassium panel, synthetic tariff','18.50')`);
+    ('P-001','SYN-WARD-4B','Synthetic charge code · ward stay, not a real billing code','420.00'),
+    ('P-001','SYN-LAB-K','Synthetic charge code · potassium panel, not a real billing code','18.50')`);
   await q(`INSERT INTO shift_events (at, shift, actor_role, title, detail, status) VALUES
     ('2027-01-10 21:10+01','admission','physician','Admission','Synthetic patient P-001 admitted to ward 4B.','current'),
     ('2027-01-10 23:40+01','night','nurse','Heart rate 51 bpm','Resting heart rate below the 55 bpm hold threshold.','current')`);
@@ -205,6 +239,10 @@ async function createPacks(c: Meko): Promise<Packs> {
   packs = out;
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(packsFile(), JSON.stringify(out, null, 2));
+  try {
+    await pool.query("INSERT INTO demo_state (key, value) VALUES ('datapacks', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(out)]);
+  } catch {
+  }
   return out;
 }
 
@@ -253,6 +291,7 @@ async function resetDemoUnlocked() {
   await uploadKb(c, p.collective, path.join(DATA, "guideline.md"));
   const indexed = await waitKb(c, p.clinical);
   await seedSql();
+  await q("INSERT INTO demo_state (key, value) VALUES ('datapacks', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(p)]);
   await stateSet("kb_indexed", indexed ? "yes" : "pending");
   await ledger("physician", "reset", "clinical", "allowed", "Synthetic case restored. Not for clinical use.");
   return getState("physician");
@@ -828,4 +867,23 @@ export async function vaultState() {
   const memories = (await q("SELECT id, datapack, learned_by, shift, body, status FROM memory_records ORDER BY id")).rows;
   const ledger = (await q("SELECT id, role, action, decision, datapack, reason FROM access_ledger ORDER BY id")).rows;
   return { memories, ledger, engine: await dbEngine() };
+}
+
+export async function ensureReady() {
+  const found = await pool.query("SELECT to_regclass('public.patients') AS t");
+  if (!found.rows[0]?.t) {
+    await resetDemo();
+    return { seeded: true, reason: 'schema created' };
+  }
+  const existing = await loadPacks();
+  if (!existing) {
+    await resetDemo();
+    return { seeded: true, reason: 'datapacks created' };
+  }
+  const patient = await pool.query("SELECT patient_id FROM patients WHERE patient_id='P-001'");
+  if (!patient.rows[0]) {
+    await resetDemo();
+    return { seeded: true, reason: 'synthetic case seeded' };
+  }
+  return { seeded: false, reason: 'already ready' };
 }

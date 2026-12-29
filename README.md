@@ -128,3 +128,23 @@ Method: each run rebuilds the full night conversation with `conversation_get` an
 - The relational store is YugabyteDB 2024.2.9.1 YSQL. The newer 2025.2.9.1 build crashed during YSQL initialization on this machine.
 - Shared-memory retrieval saved tokens and cost more latency in this measurement.
 - A public live demo needs Meko Cloud and a Node host. Those accounts have not been created.
+
+
+## Clinical framing
+
+The day handover is presented with the I-PASS structure: illness severity, patient summary, action list, situation awareness, and synthesis by the receiver. Billing sees synthetic charge codes only, not clinical notes, which follows the minimum-necessary idea used in role-based access. The access ledger records allowed and denied attempts. This is a synthetic demonstration, not a certified HIPAA implementation, and it is not for clinical use.
+
+## Hosted server
+
+Local Meko stays the default at `http://127.0.0.1:7777/mcp`. For Meko Cloud set `MEKO_URL` and `MEKO_TOKEN`. The server does not start a local Meko process.
+
+Database:
+
+- Default: YugabyteDB YSQL on `127.0.0.1:5433`, SSL off.
+- `VESPER_DB=postgres` uses PostgreSQL, including a hosted Postgres endpoint.
+- `DATABASE_URL` overrides host settings when set.
+- `PGSSLMODE=require` enables TLS. `PGSSLREJECTUNAUTHORIZED=false` skips certificate verification. `verify-full` verifies the certificate.
+- `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`.
+- `PORT` and `HOST` (default `0.0.0.0`).
+
+On startup the server creates the schema and the four datapacks if they are missing, and leaves an existing synthetic case in place. `GET /health` returns `{ "ok": true }`.

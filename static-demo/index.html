@@ -23,7 +23,6 @@
       <div>
         <p class="eyebrow">ContextCon · Patient Context, Governed</p>
         <h1>Vesper</h1>
-        <p class="tag">What the night shift learns, the day shift already knows — and each role sees only what it should.</p>
       </div>
     </div>
     <div class="top-actions">
@@ -31,6 +30,7 @@
       <span class="badge">Synthetic data · not for clinical use</span>
       <button class="btn ghost" id="resetBtn" type="button">Reset demo</button>
     </div>
+    <p class="tag">What the night shift learns, the day shift already knows — and each role sees only what it should.</p>
   </header>
 
   <nav class="roles" aria-label="Acting role">
@@ -76,8 +76,19 @@
           <canvas id="vaultCanvas" aria-label="Three-dimensional memory vault of the four datapacks"></canvas>
           <div id="vaultLabels"></div>
         </div>
+        <div class="chamber-strip" aria-label="Who may enter each chamber">
+          <span><b>Clinical</b> Nurse · Physician</span>
+          <span><b>Collective</b> Nurse · Physician · Pharmacy</span>
+          <span><b>Pharmacy</b> Pharmacist</span>
+          <span><b>Billing</b> Billing only</span>
+        </div>
       </div>
-      <div class="stage">
+      <div class="panel-switch" role="tablist" aria-label="Case panels">
+        <button type="button" data-panel="patient">Patient</button>
+        <button type="button" class="on" data-panel="console">Actions</button>
+        <button type="button" data-panel="result">Result</button>
+      </div>
+      <div class="stage" data-panel="console">
         <article class="glass patient" id="patientCard">
           <p class="kicker">Patient</p>
           <h2 id="patientName">P-001</h2>

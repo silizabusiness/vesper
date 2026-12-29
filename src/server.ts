@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   resetDemo, getState, readChart, readBilling, recordNight, openHandover, promoteLearning,
   readCollective, reconcile, why, listLedger, exportLedger, readArtifact, timeline,
-  correctNextNight, benchmark, vaultState, Denied,
+  correctNextNight, benchmark, vaultState, Denied, ensureReady,
 } from "./engine.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -37,10 +37,11 @@ async function readBody(req: http.IncomingMessage): Promise<any> {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
   try {
+    if (url.pathname === "/health") return send(res, 200, { ok: true });
     if (url.pathname.startsWith("/api/")) {
       const body = req.method === "POST" ? await readBody(req) : {};
       const role = String(body.role || url.searchParams.get("role") || "physician");
-      if (url.pathname === "/api/health") return send(res, 200, { ok: true });
+      if (url.pathname === "/api/health" || url.pathname === "/health") return send(res, 200, { ok: true });
       if (url.pathname === "/api/state") return send(res, 200, await getState(role));
       if (url.pathname === "/api/vault") return send(res, 200, await vaultState());
       if (url.pathname === "/api/reset" && req.method === "POST") return send(res, 200, await resetDemo());
@@ -76,6 +77,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log("Vesper listening on http://127.0.0.1:" + PORT);
+const HOST = process.env.HOST || "0.0.0.0";
+ensureReady().then((ready) => {
+  console.log("Vesper startup: " + ready.reason);
+}).catch((e) => {
+  console.error("Vesper startup could not seed yet: " + (e && e.message ? e.message : e));
+}).finally(() => {
+  server.listen(PORT, HOST, () => {
+    console.log("Vesper listening on http://" + HOST + ":" + PORT);
+  });
 });
