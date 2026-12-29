@@ -77,6 +77,17 @@ function packsFile() { return path.join(DATA, "datapacks.json"); }
 
 async function loadPacks(): Promise<Packs | null> {
   if (packs) return packs;
+  // The database copy wins: on a hosted filesystem the local file is absent or stale,
+  // and a file written against local Meko must never point a cloud run at unknown ids.
+  try {
+    const row = await pool.query("SELECT value FROM demo_state WHERE key='datapacks'");
+    if (row.rows[0]?.value) {
+      packs = JSON.parse(row.rows[0].value);
+      return packs;
+    }
+  } catch {
+  }
+  if (process.env.MEKO_URL && /mekodata\.ai/i.test(process.env.MEKO_URL)) return null;
   if (fs.existsSync(packsFile())) {
     packs = JSON.parse(fs.readFileSync(packsFile(), "utf8"));
     return packs;
@@ -224,9 +235,75 @@ async function ensureConversation(c: Meko, agent: string, datapack: string, titl
   return String(id);
 }
 
+async function listPackIds(c: Meko, bootstrap: string): Promise<Set<string> | null> {
+  try {
+    const l = await c.call("datapack_list", { conversation_id: bootstrap, limit: 100 });
+    const arr = Array.isArray(l) ? l : (l?.datapacks || l?.results || []);
+    return new Set(arr.map((d: any) => String(d.datapack_id || d.id)));
+  } catch {
+    return null;
+  }
+}
+
+async function savePacks(out: Packs) {
+  packs = out;
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(packsFile(), JSON.stringify(out, null, 2));
+  } catch {}
+  try {
+    await pool.query("INSERT INTO demo_state (key, value) VALUES ('datapacks', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(out)]);
+  } catch {
+  }
+}
+
+let reusedPacks = false;
+
+async function alreadyPromoted(c: Meko, pack: { id: string; conv: string }, conv: string, text: string): Promise<boolean> {
+  try {
+    const all = await c.call("memory_get_all", { agent_id: "nurse-agent", conversation_id: conv || pack.conv, datapack_id: pack.id, promoted: true, page_size: 100 });
+    const list = all?.promoted_memories || [];
+    const want = text.trim();
+    return list.some((m: any) => memoryText(m).trim() === want);
+  } catch {
+    return false;
+  }
+}
+
+const MEMORY_AGENTS = ["nurse-agent", "physician-agent", "pharmacist-agent", "billing-agent", "ward-manager-agent", "vesper-seed"];
+
+async function clearPackMemories(c: Meko, p: Packs) {
+  for (const name of Object.keys(p) as PackName[]) {
+    for (const agent of MEMORY_AGENTS) {
+      try {
+        await c.call("memory_delete_all", { conversation_id: p[name].conv, agent_id: agent, datapack_id: p[name].id });
+      } catch {
+        // Nothing stored for this agent is fine.
+      }
+    }
+  }
+}
+
+/**
+ * Reuse the four Vesper datapacks when they already exist on this Meko account.
+ * The free plan allows 10 datapacks and reset used to delete and recreate four each time,
+ * which also re-uploaded the knowledge base. Returns the packs and whether they were reused.
+ */
 async function createPacks(c: Meko): Promise<Packs> {
   const boot = await c.call("conversation_create", { agent_id: "vesper-seed", title: "Vesper bootstrap" });
   const bootstrap = String(boot?.conversation_id || boot?.id);
+  const existing = await loadPacks();
+  if (existing && process.env.VESPER_RECREATE_PACKS !== "1") {
+    const ids = await listPackIds(c, bootstrap);
+    const names: PackName[] = ["clinical", "pharmacy", "billing", "collective"];
+    if (ids && names.every((n) => existing[n]?.id && ids.has(existing[n].id))) {
+      packs = existing;
+      reusedPacks = true;
+      await clearPackMemories(c, existing);
+      return existing;
+    }
+  }
+  reusedPacks = false;
   await dropPacks(c, bootstrap);
   const out = {} as Packs;
   const stamp = Date.now().toString(36);
@@ -237,24 +314,12 @@ async function createPacks(c: Meko): Promise<Packs> {
     const conv = await ensureConversation(c, "vesper-seed", String(id), PACK_LABEL[name] + " seed");
     out[name] = { id: String(id), conv };
   }
-  packs = out;
-  fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(packsFile(), JSON.stringify(out, null, 2));
-  try {
-    await pool.query("INSERT INTO demo_state (key, value) VALUES ('datapacks', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(out)]);
-  } catch {
-  }
+  await savePacks(out);
   return out;
 }
 
 async function uploadKb(c: Meko, pack: { id: string; conv: string }, file: string) {
-  const res = await c.call("knowledgebase_upload_file", {
-    agent_id: "vesper-seed",
-    conversation_id: pack.conv,
-    datapack_id: pack.id,
-    path: file,
-  });
-  return res;
+  return c.uploadKnowledge(file, pack, "vesper-seed");
 }
 
 async function waitKb(c: Meko, pack: { id: string; conv: string }) {
@@ -281,16 +346,31 @@ export function resetDemo() {
   resetChain = run.then(() => undefined, () => undefined);
   return run;
 }
+async function kbIndexedFlag(): Promise<boolean> {
+  try {
+    const row = await pool.query("SELECT value FROM demo_state WHERE key='kb_indexed'");
+    return row.rows[0]?.value === "yes";
+  } catch {
+    return false;
+  }
+}
+
 async function resetDemoUnlocked() {
   writeDocs();
   const c = await client();
   const p = await createPacks(c);
-  await uploadKb(c, p.clinical, path.join(DATA, "guideline.md"));
-  await uploadKb(c, p.clinical, path.join(DATA, "admission.md"));
-  await uploadKb(c, p.clinical, path.join(DATA, "access-policy.md"));
-  await uploadKb(c, p.pharmacy, path.join(DATA, "guideline.md"));
-  await uploadKb(c, p.collective, path.join(DATA, "guideline.md"));
-  const indexed = await waitKb(c, p.clinical);
+  let indexed: boolean;
+  const alreadyIndexed = reusedPacks && (await kbIndexedFlag());
+  if (alreadyIndexed) {
+    indexed = true;
+  } else {
+    await uploadKb(c, p.clinical, path.join(DATA, "guideline.md"));
+    await uploadKb(c, p.clinical, path.join(DATA, "admission.md"));
+    await uploadKb(c, p.clinical, path.join(DATA, "access-policy.md"));
+    await uploadKb(c, p.pharmacy, path.join(DATA, "guideline.md"));
+    await uploadKb(c, p.collective, path.join(DATA, "guideline.md"));
+    indexed = await waitKb(c, p.clinical);
+  }
   await seedSql();
   await q("DROP TABLE IF EXISTS ward_registry");
   await q("DROP TABLE IF EXISTS ward_obs, ward_mar, ward_notes, ward_tasks, ward_rules");
@@ -488,12 +568,17 @@ export async function promoteLearning(role: string) {
       const t = memoryText(got?.memory || got);
       if (t) text = t;
     } catch {}
-    await c.call("memory_promote", {
-      agent_id: "physician-agent",
-      conversation_id: conv,
-      datapack_id: p.clinical.id,
-      memory_ids: [rec.memory_id],
-    });
+    // Meko Cloud cannot delete promoted memories through MCP, so promote only when the
+    // same learning is not already in the datapack's shared knowledge. The approval itself
+    // is still recorded in memory_records and the ledger on every run.
+    if (!(await alreadyPromoted(c, p.clinical, conv, text))) {
+      await c.call("memory_promote", {
+        agent_id: "physician-agent",
+        conversation_id: conv,
+        datapack_id: p.clinical.id,
+        memory_ids: [rec.memory_id],
+      });
+    }
   }
   const collectiveConv = await ensureConversation(c, "physician-agent", p.collective.id, "Approved learning · physician");
   const approved = "Approved learning for synthetic P-001, learned by nurse-agent: " + text;
@@ -863,7 +948,7 @@ export async function dbEngine() {
     return { engine: "YugabyteDB", version: yb[1], api: "YSQL", label: "YugabyteDB " + yb[1] + " · YSQL", raw: version };
   }
   const pgv = version.match(/PostgreSQL ([0-9.]+)/);
-  return { engine: "PostgreSQL", version: pgv ? pgv[1] : version, api: "PostgreSQL", label: "PostgreSQL " + (pgv ? pgv[1] : "") + " · fallback", raw: version };
+  return { engine: "PostgreSQL", version: pgv ? pgv[1] : version, api: "PostgreSQL", label: "PostgreSQL " + (pgv ? pgv[1] : ""), raw: version };
 }
 
 

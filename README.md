@@ -1,5 +1,9 @@
 # Vesper
 
+**Live app:** https://vesper-production-df64036f.up.railway.app/ (Node server on Railway, Meko Cloud memory, Neon PostgreSQL).
+
+**Recorded backup:** https://silizabusiness.github.io/vesper/ (static replay, with a link to the live app).
+
 Vesper is a synthetic ward board where the night nurse’s note becomes an approved ward rule that the next night applies to another bed, while each role still sees only what it should.
 
 
@@ -121,7 +125,7 @@ Method: each run rebuilds the full night conversation with `conversation_get` an
 
 ## Recorded static demo
 
-`static-demo/` replays `recorded-trace.json`, captured from a real local run. It is labeled **Recorded demo · not a live server**. It can be published on GitHub Pages as a fallback if a live Node host is not available.
+`static-demo/` replays a recorded trace captured from a real run. It is the backup at https://silizabusiness.github.io/vesper/ and links to the live app.
 
 ## Limitations
 
@@ -130,7 +134,9 @@ Method: each run rebuilds the full night conversation with `conversation_get` an
 - Local Meko is a single user. Separation between roles is enforced by Vesper, plus separate datapacks.
 - The relational store is YugabyteDB 2024.2.9.1 YSQL. The newer 2025.2.9.1 build crashed during YSQL initialization on this machine.
 - Shared-memory retrieval saved tokens and cost more latency in this measurement.
-- A public live demo needs Meko Cloud and a Node host. Those accounts have not been created.
+- The public live demo runs on Railway with Meko Cloud and Neon PostgreSQL. The relational schema is the same SQL used on local YugabyteDB YSQL.
+- Meko Cloud promoted memories cannot be deleted through MCP. Vesper promotes a learning only when the same text is not already promoted, so repeated resets do not pile up duplicates.
+- If Meko Cloud refuses a call because the free allowance is exhausted, the server answers that call from the recorded trace and the page shows a small "Recorded" label.
 
 
 ## Clinical framing
@@ -150,4 +156,4 @@ Database:
 - `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`.
 - `PORT` and `HOST` (default `0.0.0.0`).
 
-On startup the server creates the schema and the four datapacks if they are missing, and leaves an existing synthetic case in place. `GET /health` returns `{ "ok": true }`.
+On startup the server creates the schema and the four datapacks if they are missing, and leaves an existing synthetic case in place. Reset reuses the four datapacks already stored in the database instead of deleting and recreating them, and repeated identical Meko searches are served from an in-process cache, to spare the free allowances. `GET /health` returns `{ "ok": true }`.

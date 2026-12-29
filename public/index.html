@@ -704,5 +704,31 @@
 
   <script type="module" src="./app.js"></script>
   <script type="module" src="./clinical.js"></script>
+<script>
+/* If Meko Cloud's free allowance runs out, the server answers from the recorded trace and marks it. */
+(function () {
+  var nativeFetch = window.fetch.bind(window);
+  window.fetch = function () {
+    return nativeFetch.apply(null, arguments).then(function (res) {
+      var type = res.headers.get("content-type") || "";
+      if (type.indexOf("application/json") === -1) return res;
+      return res.clone().json().then(function (data) {
+        if (data && data.recorded) showRecorded();
+        return res;
+      }).catch(function () { return res; });
+    });
+  };
+  function showRecorded() {
+    if (document.getElementById("recordedBadge")) return;
+    var b = document.createElement("div");
+    b.id = "recordedBadge";
+    b.textContent = "Recorded";
+    b.title = "Meko Cloud free allowance reached. This view replays the recorded trace.";
+    b.setAttribute("role", "status");
+    b.style.cssText = "position:fixed;right:12px;bottom:76px;z-index:60;font:600 11px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#3d4a5c;background:#f4f1ea;border:1px solid #cfc7b8;border-radius:999px;padding:6px 9px;";
+    document.body.appendChild(b);
+  }
+})();
+</script>
 </body>
 </html>

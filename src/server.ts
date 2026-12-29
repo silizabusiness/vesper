@@ -6,7 +6,10 @@ import {
   resetDemo, getState, readChart, readBilling, recordNight, openHandover, promoteLearning,
   readCollective, reconcile, why, listLedger, exportLedger, readArtifact, timeline,
   correctNextNight, benchmark, vaultState, Denied, ensureReady, askMemory, wardBoard, reuseWardRule, listPatients, admitPatient, dischargePatient, transferPatient,
+  pool,
 } from "./engine.ts";
+import { isQuotaError, mekoStats } from "./meko.ts";
+import { recordedResponse } from "./recorded.ts";
 import { ensureClinical, seedExtraPatients, patientChart, recordVitals, updateMar, addNote, dashboard, listRules, decideRule, handoverPack, askRules } from "./clinical.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +41,24 @@ async function readBody(req: http.IncomingMessage): Promise<any> {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
   try {
-    if (url.pathname === "/health") return send(res, 200, { ok: true });
+    if (url.pathname === "/health") {
+      let db = "unknown";
+      try {
+        const v = await pool.query("SELECT version() AS v");
+        db = String(v.rows[0].v).split(" on ")[0];
+      } catch {
+        db = "unavailable";
+      }
+      return send(res, 200, {
+        ok: db !== "unavailable",
+        database: db,
+        memory: /mekodata\.ai/i.test(process.env.MEKO_URL || "") ? "Meko Cloud" : "Meko",
+        meko_calls: mekoStats.calls,
+        meko_searches: mekoStats.searches,
+        meko_memory_adds: mekoStats.adds,
+        meko_cache_hits: mekoStats.cacheHits,
+      });
+    }
     if (url.pathname.startsWith("/api/")) {
       const body = req.method === "POST" ? await readBody(req) : {};
       const role = String(body.role || url.searchParams.get("role") || "physician");
@@ -101,6 +121,19 @@ const server = http.createServer(async (req, res) => {
   } catch (e: any) {
     // A denial is a recorded governance decision, returned as a result so the browser does not log a failed request.
     if (e instanceof Denied) return send(res, 200, { denied: true, error: e.reason });
+    if (isQuotaError(e) || (e as any)?.quotaFallback) {
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      let phase = "seeded";
+      try {
+        const row = await pool.query("SELECT value FROM demo_state WHERE key='phase'");
+        if (row.rows[0]?.value) phase = row.rows[0].value;
+      } catch {}
+      const role = String(url.searchParams.get("role") || "physician");
+      const body = recordedResponse(phase, role, req.method || "GET", url.pathname, url.search);
+      if (body && typeof body === "object") {
+        return send(res, 200, { ...body, recorded: true, recorded_reason: "Meko Cloud free allowance reached; showing the recorded trace." });
+      }
+    }
     // Expected rule errors are results, not failed requests, so the browser console stays clean.
     send(res, 200, { error: String(e.message || e), failed: true });
   }

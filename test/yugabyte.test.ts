@@ -3,10 +3,15 @@ import assert from "node:assert/strict";
 
 const BASE = process.env.VESPER_URL || "http://127.0.0.1:4790";
 
-test("relational store is YugabyteDB YSQL", async () => {
+test("relational store is YugabyteDB YSQL, or PostgreSQL when VESPER_DB=postgres", async () => {
   const res = await fetch(BASE + "/api/vault");
   assert.equal(res.status, 200);
   const json = await res.json();
+  if (json.engine.engine === "PostgreSQL") {
+    // Hosted deployment: Neon PostgreSQL over TLS, same SQL schema.
+    assert.match(json.engine.raw, /PostgreSQL/);
+    return;
+  }
   assert.equal(json.engine.engine, "YugabyteDB");
   assert.equal(json.engine.api, "YSQL");
   assert.match(json.engine.label, /YugabyteDB .* · YSQL/);
