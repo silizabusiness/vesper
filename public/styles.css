@@ -991,3 +991,9 @@ th { color: #5c6773; }
 }
 
 @media (min-width: 900px) { .story-strip { grid-template-columns: 1fr; } .ward-story { min-width: 0; } }
+
+@media (min-width: 900px) {
+  .ward-story { grid-column: 1; grid-row: 2 / span 6; }
+  [data-demo-panel="view"] { grid-column: 2; grid-row: 2; }
+  [data-demo-panel="stakes"] { grid-column: 2; grid-row: 3; }
+}
