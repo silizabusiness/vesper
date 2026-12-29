@@ -1,5 +1,8 @@
 # Vesper
 
+Vesper is a synthetic ward board where the night nurse’s note becomes an approved ward rule that the next night applies to another bed, while each role still sees only what it should.
+
+
 ![Vesper memory vault: billing is stopped at the clinical glass](public/og-image.png)
 
 What the night shift learns, the day shift already knows — and each person sees only what their role allows.

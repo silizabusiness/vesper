@@ -943,6 +943,64 @@ export async function askMemory(role: string, question: string) {
   };
 }
 
+
+export async function wardBoard() {
+  const phase = (await stateGet("phase")) || "seeded";
+  const written = phase !== "seeded" && phase !== "empty";
+  const promoted = ["promoted", "reconciled", "corrected"].includes(phase);
+  const reused = (await stateGet("bed5_reuse")) === "yes";
+  const denied = (await q("SELECT count(*)::int AS n FROM access_ledger WHERE decision='denied'")).rows[0].n;
+  const beds = [
+    { bed: 1, patient: "Synthetic patient B.", mrn: "P-002", status: "Stable", chip: "stable" },
+    { bed: 2, patient: "Synthetic patient C.", mrn: "P-003", status: "Pending review", chip: "review" },
+    { bed: 3, patient: "Synthetic patient A.", mrn: "P-001", status: written ? "Held med" : "On the ward", chip: written ? "held" : "stable", alert: written ? "Night note: HR 51 bpm, hold metoprolol" : "No night note yet" },
+    { bed: 4, patient: "Synthetic patient D.", mrn: "P-004", status: "Stable", chip: "stable" },
+    { bed: 5, patient: "Synthetic patient E.", mrn: "P-005", status: reused ? "Held med" : "Pending review", chip: reused ? "held" : "review", alert: reused ? "Rule applied: HR < 55 on a beta-blocker" : "Awaiting night review" },
+    { bed: 6, patient: "Synthetic patient F.", mrn: "P-006", status: "Stable", chip: "stable" },
+  ];
+  return {
+    synthetic: true,
+    phase,
+    beds,
+    learning: {
+      private_note: written,
+      promoted,
+      reused,
+      rule: "HR < 55 on a beta-blocker: hold and flag",
+      source: "Bed 3 · night nurse note · 23:48 · 10 Jan",
+    },
+    impact: {
+      denied_accesses: denied,
+      tokens_without: 618,
+      tokens_with: 244,
+      token_reduction_pct: 60.5,
+    },
+  };
+}
+
+export async function reuseWardRule(role: string) {
+  await gate(role, "read_collective", "collective");
+  const phase = (await stateGet("phase")) || "seeded";
+  if (!["promoted", "reconciled", "corrected"].includes(phase)) {
+    return { failed: true, error: "The ward rule is not approved yet." };
+  }
+  const approved = (await q("SELECT body, learned_by FROM memory_records WHERE datapack='collective' AND status='approved' ORDER BY id DESC")).rows[0];
+  if (!approved) return { failed: true, error: "No approved learning is in the collective memory." };
+  await stateSet("bed5_reuse", "yes");
+  await ledger(role, "apply_rule", "collective", "allowed", "Next-night nurse applied the approved ward rule to bed 5 and cited the bed 3 note.");
+  return {
+    bed: 5,
+    patient: "Synthetic patient E.",
+    observation: "Resting heart rate 52 bpm",
+    medicine: "metoprolol, a beta-blocker",
+    action: "Hold metoprolol and flag for review",
+    rule: "HR < 55 on a beta-blocker: hold and flag",
+    cited: approved.body,
+    learned_by: approved.learned_by,
+    source: "Bed 3 · night nurse note · 23:48 · 10 Jan",
+  };
+}
+
 export async function vaultState() {
   const memories = (await q("SELECT id, datapack, learned_by, shift, body, status FROM memory_records ORDER BY id")).rows;
   const ledger = (await q("SELECT id, role, action, decision, datapack, reason FROM access_ledger ORDER BY id")).rows;

@@ -48,6 +48,7 @@
     nextId = Math.max(nextId, maxLedgerId(rows), maxLedgerId(overlay)) + 1;
     overlay.push({
       id: String(nextId),
+      at: new Date().toISOString(),
       role,
       action,
       decision,
