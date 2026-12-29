@@ -43,6 +43,7 @@
 
   <nav class="tabs" aria-label="Views">
     <button class="tab on" data-view="handover" type="button">Handover</button>
+    <button class="tab" data-view="patients" type="button"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Patients</button>
     <button class="tab" data-view="timeline" type="button">Timeline</button>
     <button class="tab" data-view="why" type="button">Why?</button>
     <button class="tab" data-view="ledger" type="button">Access ledger</button>
@@ -58,7 +59,7 @@
         <p class="board-pitch">Your ward remembers what the night shift learned. Each role sees only what it should.</p>
       </div>
     </div>
-    <button class="btn primary board-play" id="learnBtn" type="button">Play one night on Ward 4B</button>
+    <div class="board-actions"><button class="btn primary board-play" id="learnBtn" type="button">Play one night on Ward 4B</button><button class="btn ghost" id="boardPatients" type="button">Patients</button></div>
     <div class="impact-strip" id="impactStrip" hidden></div>
     <div class="board-main">
       <div class="board-beds">
@@ -302,6 +303,34 @@
       </div>
     </section>
 
+
+    <section class="view" id="view-patients">
+      <div class="patients-local-nav"><button class="btn ghost" id="patientsBack" type="button">Back to ward board</button></div>
+      <div class="patients-head">
+        <div>
+          <p class="tool-label">Ward 4B · synthetic registry</p>
+          <h2>Patients</h2>
+        </div>
+        <button class="btn primary" id="admitOpen" type="button">Admit patient</button>
+      </div>
+      <p class="patients-note">Synthetic data, not for clinical use. Billing sees the row with clinical fields locked.</p>
+      <div class="patients-tools">
+        <label class="search-label">Search
+          <input id="patientSearch" type="search" placeholder="Bed, ID or diagnosis" autocomplete="off">
+        </label>
+        <label class="search-label">Status
+          <select id="patientFilter">
+            <option value="all">All</option>
+            <option value="admitted">On the ward</option>
+            <option value="discharged">Discharged</option>
+          </select>
+        </label>
+      </div>
+      <div id="patientBanner" class="patient-banner" hidden></div>
+      <div id="patientList" class="patient-list"><p class="muted">Loading patients…</p></div>
+      <p id="patientEmpty" class="empty-state" hidden>No patients match this search.</p>
+    </section>
+
     <section class="view" id="view-timeline">
       <div class="panel glass">
         <div class="panel-head">
@@ -371,5 +400,59 @@
     <p class="muted">Recorded demo · real Meko + YugabyteDB trace · not a live server</p>
     <button class="btn ghost" data-reset-foot type="button">Reset demo</button>
   </details>
+
+  <dialog id="admitDialog" class="modal-sheet">
+    <form id="admitForm" method="dialog">
+      <h2>Admit patient</h2>
+      <p class="patients-note">Synthetic admission. Not for clinical use.</p>
+      <label>Age <input name="age" type="number" min="18" max="110" required inputmode="numeric"></label>
+      <label>Sex
+        <select name="sex" required>
+          <option value="">Choose</option>
+          <option value="F">Female</option>
+          <option value="M">Male</option>
+        </select>
+      </label>
+      <label>Admitting diagnosis
+        <select name="diagnosis" required>
+          <option value="">Choose</option>
+          <option>Heart failure</option>
+          <option>COPD exacerbation</option>
+          <option>Pneumonia</option>
+          <option>Cellulitis</option>
+          <option>Atrial fibrillation</option>
+          <option>Post-op</option>
+        </select>
+      </label>
+      <label>Current medicines
+        <select name="medications" required>
+          <option value="">Choose</option>
+          <option value="metoprolol">metoprolol 50 mg twice daily (beta-blocker)</option>
+          <option value="bisoprolol">bisoprolol 2.5 mg daily (beta-blocker)</option>
+          <option value="atenolol">atenolol 25 mg daily (beta-blocker)</option>
+          <option value="warfarin">warfarin 3 mg daily</option>
+          <option value="furosemide">furosemide 40 mg daily</option>
+          <option value="none">None recorded</option>
+        </select>
+      </label>
+      <label>Bed <select name="bed" id="admitBed"></select></label>
+      <p id="admitError" class="form-error" hidden></p>
+      <div class="sheet-actions">
+        <button class="btn ghost" id="admitCancel" type="button">Cancel</button>
+        <button class="btn primary" type="submit">Admit to ward</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dischargeDialog" class="modal-sheet">
+    <form method="dialog">
+      <h2>Discharge patient</h2>
+      <p id="dischargeText"></p>
+      <div class="sheet-actions">
+        <button class="btn ghost" value="cancel">Cancel</button>
+        <button class="btn primary" id="dischargeConfirm" value="confirm" type="button">Discharge</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" hidden role="status"></div>
 </body>
 </html>

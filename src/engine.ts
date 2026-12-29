@@ -291,6 +291,7 @@ async function resetDemoUnlocked() {
   await uploadKb(c, p.collective, path.join(DATA, "guideline.md"));
   const indexed = await waitKb(c, p.clinical);
   await seedSql();
+  await q("DROP TABLE IF EXISTS ward_registry");
   await q("INSERT INTO demo_state (key, value) VALUES ('datapacks', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(p)]);
   await stateSet("kb_indexed", indexed ? "yes" : "pending");
   await ledger("physician", "reset", "clinical", "allowed", "Synthetic case restored. Not for clinical use.");
@@ -958,10 +959,35 @@ export async function wardBoard() {
     { bed: 5, patient: "Synthetic patient E.", mrn: "P-005", status: reused ? "Held med" : "Pending review", chip: reused ? "held" : "review", alert: reused ? "Rule applied: HR < 55 on a beta-blocker" : "Awaiting night review" },
     { bed: 6, patient: "Synthetic patient F.", mrn: "P-006", status: "Stable", chip: "stable" },
   ];
+  const registry = await registryBeds();
+  const byBed = new Map();
+  for (const row of registry) {
+    if (row.status !== "discharged" && row.bed) byBed.set(Number(row.bed), row);
+  }
+  const merged = [1,2,3,4,5,6].map((bed) => {
+    const row = byBed.get(bed);
+    const base = beds.find((b) => b.bed === bed);
+    if (!row) return { bed, patient: "Free bed", mrn: "", status: "Free", chip: "stable", free: true, who: "", dx: "" };
+    const who = row.sex + ", " + row.age;
+    const original = base && base.mrn === row.patient_id;
+    if (original) return { ...base, who, dx: row.diagnosis, rule_applied: row.rule_applied, rule_citation: row.rule_citation };
+    return {
+      bed,
+      patient: "Synthetic patient " + row.patient_id,
+      mrn: row.patient_id,
+      who,
+      dx: row.diagnosis,
+      status: row.rule_applied ? "Rule applies" : "Admitted",
+      chip: row.rule_applied ? "held" : "review",
+      alert: row.rule_applied ? "HR < 55 on a beta-blocker: hold and flag · cited " + row.rule_citation : row.diagnosis,
+      rule_applied: row.rule_applied,
+      rule_citation: row.rule_citation,
+    };
+  });
   return {
     synthetic: true,
     phase,
-    beds,
+    beds: merged,
     learning: {
       private_note: written,
       promoted,
@@ -1024,4 +1050,204 @@ export async function ensureReady() {
     return { seeded: true, reason: 'synthetic case seeded' };
   }
   return { seeded: false, reason: 'already ready' };
+}
+
+const DIAGNOSES = ["Heart failure", "COPD exacerbation", "Pneumonia", "Cellulitis", "Atrial fibrillation", "Post-op"];
+const MEDS = ["metoprolol", "bisoprolol", "atenolol", "warfarin", "furosemide", "none"];
+const BETA = new Set(["metoprolol", "bisoprolol", "atenolol"]);
+
+async function ensureRegistry() {
+  await q(`CREATE TABLE IF NOT EXISTS ward_registry (
+    patient_id TEXT PRIMARY KEY,
+    bed INTEGER,
+    sex TEXT NOT NULL,
+    age INTEGER NOT NULL,
+    diagnosis TEXT NOT NULL,
+    admitted_at TIMESTAMPTZ NOT NULL,
+    attending_role TEXT NOT NULL,
+    status TEXT NOT NULL,
+    medications TEXT NOT NULL,
+    beta_blocker BOOLEAN NOT NULL DEFAULT false,
+    memory_scope TEXT,
+    memory_id TEXT,
+    archived BOOLEAN NOT NULL DEFAULT false,
+    rule_applied BOOLEAN NOT NULL DEFAULT false,
+    rule_citation TEXT
+  )`);
+  const n = (await q("SELECT count(*)::int AS n FROM ward_registry")).rows[0].n;
+  if (n > 0) return;
+  const seed = [
+    ["P-002", 1, "F", 64, "Pneumonia, resolving", "2027-01-09 16:20+01", "nurse", "Stable", "none", false],
+    ["P-003", 2, "M", 69, "COPD exacerbation", "2027-01-10 11:05+01", "physician", "Pending review", "none", false],
+    ["P-001", 3, "M", 78, "Heart failure", "2027-01-10 21:10+01", "nurse", "On the ward", "metoprolol", true],
+    ["P-004", 4, "F", 82, "Post-op", "2027-01-10 08:40+01", "physician", "Stable", "none", false],
+    ["P-005", 5, "F", 71, "Atrial fibrillation", "2027-01-10 14:15+01", "physician", "Pending review", "metoprolol", true],
+    ["P-006", 6, "M", 58, "Cellulitis", "2027-01-09 19:30+01", "nurse", "Stable", "none", false],
+  ];
+  for (const row of seed) {
+    await q(
+      `INSERT INTO ward_registry (patient_id, bed, sex, age, diagnosis, admitted_at, attending_role, status, medications, beta_blocker)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      row,
+    );
+  }
+}
+
+function ruleApproved(phase: string) {
+  return ["promoted", "reconciled", "corrected"].includes(phase);
+}
+
+function publicPatient(row: any, role: string) {
+  const billing = role === "billing";
+  return {
+    patient_id: row.patient_id,
+    bed: row.bed,
+    admitted_at: row.admitted_at,
+    attending_role: row.attending_role,
+    status: row.status,
+    archived: row.archived,
+    rule_applied: billing ? false : row.rule_applied,
+    rule_citation: billing ? null : row.rule_citation,
+    sex: billing ? null : row.sex,
+    age: billing ? null : row.age,
+    diagnosis: billing ? null : row.diagnosis,
+    medications: billing ? null : row.medications,
+    beta_blocker: billing ? null : row.beta_blocker,
+    clinical_locked: billing,
+    synthetic: true,
+  };
+}
+
+export async function listPatients(role: string) {
+  await ensureRegistry();
+  const rows = (await q("SELECT * FROM ward_registry ORDER BY status = 'discharged', bed NULLS LAST, patient_id")).rows;
+  if (role === "billing") {
+    await ledger(role, "list_patients", "billing", "allowed", "Billing sees the patient registry with clinical fields locked.");
+  }
+  const occupied = new Set(rows.filter((r: any) => r.status !== "discharged" && r.bed).map((r: any) => Number(r.bed)));
+  const free = [1, 2, 3, 4, 5, 6].filter((b) => !occupied.has(b));
+  const phase = (await stateGet("phase")) || "seeded";
+  return {
+    synthetic: true,
+    role,
+    patients: rows.map((r: any) => publicPatient(r, role)),
+    free_beds: free,
+    suggested_bed: free[0] || null,
+    rule_approved: ruleApproved(phase),
+    diagnoses: DIAGNOSES,
+    medications: MEDS,
+  };
+}
+
+export async function admitPatient(role: string, body: any) {
+  await ensureRegistry();
+  if (role !== "nurse" && role !== "physician") {
+    await ledger(role, "admit_patient", "clinical", "denied", "Only nursing or medicine may admit a patient.");
+    throw new Denied("Only nursing or medicine may admit a patient.");
+  }
+  const age = Number(body.age);
+  const sex = String(body.sex || "");
+  const diagnosis = String(body.diagnosis || "");
+  const medications = String(body.medications || "");
+  if (!Number.isInteger(age) || age < 18 || age > 110) return { failed: true, error: "Age must be a whole number from 18 to 110." };
+  if (sex !== "F" && sex !== "M") return { failed: true, error: "Sex must be F or M." };
+  if (!DIAGNOSES.includes(diagnosis)) return { failed: true, error: "Choose an admitting diagnosis from the list." };
+  if (!MEDS.includes(medications)) return { failed: true, error: "Choose current medicines from the list." };
+  const occupied = new Set((await q("SELECT bed FROM ward_registry WHERE status <> 'discharged' AND bed IS NOT NULL")).rows.map((r: any) => Number(r.bed)));
+  const free = [1, 2, 3, 4, 5, 6].filter((b) => !occupied.has(b));
+  const bed = body.bed == null || body.bed === "" ? free[0] : Number(body.bed);
+  if (!bed || !free.includes(bed)) return { failed: true, error: free.length ? "That bed is not free." : "No free bed. Discharge a patient first." };
+  const ids = (await q("SELECT patient_id FROM ward_registry")).rows.map((r: any) => Number(String(r.patient_id).replace("P-", "")));
+  const next = Math.max(6, ...ids) + 1;
+  const patient_id = "P-" + String(next).padStart(3, "0");
+  const beta = BETA.has(medications);
+  const phase = (await stateGet("phase")) || "seeded";
+  const apply = beta && ruleApproved(phase);
+  const citation = apply ? "Bed 3 · night nurse note · 23:48 · 10 Jan" : null;
+  const p = await requirePacks();
+  const c = await client();
+  const conv = await ensureConversation(c, AGENTS[role as Role], p.clinical.id, "Admission · private scope · " + patient_id);
+  const text = "Synthetic admission " + patient_id + ": " + sex + ", " + age + ", " + diagnosis + ". Current medicines: " + medications + ". Private memory scope for this patient.";
+  const added = await c.call("memory_add", {
+    agent_id: AGENTS[role as Role],
+    conversation_id: conv,
+    datapack_id: p.clinical.id,
+    text,
+    metadata: JSON.stringify({ patient_id, scope: "private", synthetic: true }),
+  });
+  const mid = memoryId(added);
+  await q(
+    `INSERT INTO ward_registry (patient_id, bed, sex, age, diagnosis, admitted_at, attending_role, status, medications, beta_blocker, memory_scope, memory_id, rule_applied, rule_citation)
+     VALUES ($1,$2,$3,$4,$5,now(),$6,'Admitted',$7,$8,$9,$10,$11,$12)`,
+    [patient_id, bed, sex, age, diagnosis, role, medications, beta, conv, mid, apply, citation],
+  );
+  await q(
+    `INSERT INTO shift_events (at, shift, actor_role, title, detail, status)
+     VALUES (now(), 'admission', $1, $2, $3, 'current')`,
+    [role, "Admission " + patient_id, "Synthetic patient " + patient_id + " admitted to bed " + bed + ". " + diagnosis + "."],
+  );
+  await ledger(role, "admit_patient", "clinical", "allowed", "Admitted synthetic " + patient_id + " to bed " + bed + " and opened a private memory scope.", conv, mid);
+  if (apply) {
+    await ledger(role, "apply_rule", "collective", "allowed", "Approved ward rule applied to new admission " + patient_id + " on a beta-blocker, citing the bed 3 note.");
+  }
+  return {
+    synthetic: true,
+    patient_id,
+    bed,
+    memory_scope: conv,
+    rule_applied: apply,
+    rule: apply ? "HR < 55 on a beta-blocker: hold and flag" : null,
+    rule_citation: citation,
+    beta_blocker: beta,
+  };
+}
+
+export async function dischargePatient(role: string, patientId: string) {
+  await ensureRegistry();
+  if (role !== "nurse" && role !== "physician") {
+    await ledger(role, "discharge_patient", "clinical", "denied", "Only nursing or medicine may discharge a patient.");
+    throw new Denied("Only nursing or medicine may discharge a patient.");
+  }
+  const row = (await q("SELECT * FROM ward_registry WHERE patient_id=$1", [patientId])).rows[0];
+  if (!row) return { failed: true, error: "Unknown patient." };
+  if (row.status === "discharged") return { failed: true, error: "This patient is already discharged." };
+  const bed = row.bed;
+  await q("UPDATE ward_registry SET status='discharged', bed=NULL, archived=true WHERE patient_id=$1", [patientId]);
+  await q(
+    `INSERT INTO shift_events (at, shift, actor_role, title, detail, status)
+     VALUES (now(), 'discharge', $1, $2, $3, 'archived')`,
+    [role, "Discharge " + patientId, "Synthetic patient " + patientId + " discharged. Bed " + bed + " is free. Memory archived, read-only."],
+  );
+  await ledger(role, "discharge_patient", "clinical", "allowed", "Discharged synthetic " + patientId + ". Bed " + bed + " freed. Private memory archived and kept in the ledger.", row.memory_scope, row.memory_id);
+  return { synthetic: true, patient_id: patientId, freed_bed: bed, archived: true };
+}
+
+export async function registryBeds() {
+  await ensureRegistry();
+  return (await q("SELECT * FROM ward_registry")).rows;
+}
+
+export async function transferPatient(role: string, patientId: string, bed: number) {
+  await ensureRegistry();
+  if (role !== "nurse" && role !== "physician") {
+    await ledger(role, "transfer_patient", "clinical", "denied", "Only nursing or medicine may transfer a patient.");
+    throw new Denied("Only nursing or medicine may transfer a patient.");
+  }
+  const row = (await q("SELECT * FROM ward_registry WHERE patient_id=$1", [patientId])).rows[0];
+  if (!row) return { failed: true, error: "Unknown patient." };
+  if (row.status === "discharged") return { failed: true, error: "A discharged patient cannot be transferred." };
+  const target = Number(bed);
+  if (!Number.isInteger(target) || target < 1 || target > 6) return { failed: true, error: "Choose a bed from 1 to 6." };
+  if (Number(row.bed) === target) return { failed: true, error: "The patient is already in that bed." };
+  const taken = (await q("SELECT patient_id FROM ward_registry WHERE bed=$1 AND status <> 'discharged'", [target])).rows[0];
+  if (taken) return { failed: true, error: "Bed " + target + " is occupied." };
+  const from = row.bed;
+  await q("UPDATE ward_registry SET bed=$1 WHERE patient_id=$2", [target, patientId]);
+  await q(
+    `INSERT INTO shift_events (at, shift, actor_role, title, detail, status)
+     VALUES (now(), 'transfer', $1, $2, $3, 'current')`,
+    [role, "Transfer " + patientId, "Synthetic patient " + patientId + " moved from bed " + from + " to bed " + target + "."],
+  );
+  await ledger(role, "transfer_patient", "clinical", "allowed", "Transferred synthetic " + patientId + " from bed " + from + " to bed " + target + ".");
+  return { synthetic: true, patient_id: patientId, from_bed: from, bed: target };
 }

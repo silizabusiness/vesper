@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   resetDemo, getState, readChart, readBilling, recordNight, openHandover, promoteLearning,
   readCollective, reconcile, why, listLedger, exportLedger, readArtifact, timeline,
-  correctNextNight, benchmark, vaultState, Denied, ensureReady, askMemory, wardBoard, reuseWardRule,
+  correctNextNight, benchmark, vaultState, Denied, ensureReady, askMemory, wardBoard, reuseWardRule, listPatients, admitPatient, dischargePatient, transferPatient,
 } from "./engine.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +62,12 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === "/api/ask" && req.method === "POST") return send(res, 200, await askMemory(role, String(body.question || "")));
       if (url.pathname === "/api/ward") return send(res, 200, await wardBoard());
       if (url.pathname === "/api/ward/reuse" && req.method === "POST") return send(res, 200, await reuseWardRule(role));
+      if (url.pathname === "/api/patients" && req.method === "GET") return send(res, 200, await listPatients(role));
+      if (url.pathname === "/api/patients" && req.method === "POST") return send(res, 200, await admitPatient(role, body));
+      const discharge = url.pathname.match(/^\/api\/patients\/([^/]+)\/discharge$/);
+      if (discharge && req.method === "POST") return send(res, 200, await dischargePatient(role, decodeURIComponent(discharge[1])));
+      const transfer = url.pathname.match(/^\/api\/patients\/([^/]+)\/transfer$/);
+      if (transfer && req.method === "POST") return send(res, 200, await transferPatient(role, decodeURIComponent(transfer[1]), Number(body.bed)));
       return send(res, 404, { error: "Unknown endpoint" });
     }
     let file = url.pathname === "/" ? "/index.html" : url.pathname;
