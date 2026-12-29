@@ -110,7 +110,7 @@ function renderPatient(data) {
   $("vitals").innerHTML = (data.observations || []).map((o) =>
     '<div class="vital ' + (o.status === "superseded" ? "superseded" : "") + '"><span>' + esc(o.kind.replace("_", " ")) + " · " + esc(o.shift.replace("_", " ")) + '</span><b>' + esc(o.value) + " " + esc(o.unit) + "</b></div>"
   ).join("");
-  $("meds").innerHTML = (data.medications || []).map((m) =>
+  $("meds").innerHTML = '<div class="med"><span>Allergies</span><b>No known allergies (synthetic)</b></div>' + (data.medications || []).map((m) =>
     '<div class="med"><span>' + esc(m.drug) + " · " + esc(m.dose) + '</span><b class="' + (m.status === "held" ? "held" : "") + '">' + esc(m.status) + "</b></div>"
   ).join("");
   }
@@ -167,7 +167,7 @@ async function runAction(act) {
       setStatus(r.already ? "The night hold was already recorded." : "Night learning saved in Meko.", "good");
     } else if (act === "handover") {
       const r = await post("/api/handover/open");
-      showResult('<span class="pill">Recalled · learned by ' + esc(r.learned_by) + '</span><h2>Day handover</h2><p>' + esc(r.memory?.body || "") + "</p>" + hitsHtml(r.hits));
+      showResult('<span class="pill">Recalled · learned by ' + esc(r.learned_by) + '</span><h2>Day handover · I-PASS</h2><ol class="ipass"><li><b>Illness severity:</b> stable synthetic ward patient; resting heart rate was below the hold threshold overnight.</li><li><b>Patient summary:</b> P-001, ward 4B. Metoprolol, spironolactone and warfarin. No known allergies.</li><li><b>Action list:</b> ' + esc(r.memory?.body || "") + '</li><li><b>Situation awareness:</b> potassium and a missing INR still need pharmacy review.</li><li><b>Synthesis by receiver:</b> the day physician sees the night learning without re-entering it.</li></ol>' + hitsHtml(r.hits));
       setStatus("Handover recalled from shared context.", "good");
     } else if (act === "promote") {
       const r = await post("/api/promote");
@@ -438,3 +438,12 @@ async function playHandover() {
 }
 
 if ($("playBtn")) $("playBtn").addEventListener("click", playHandover);
+
+
+document.querySelectorAll(".panel-switch button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const stage = document.querySelector(".stage");
+    if (stage) stage.dataset.panel = btn.dataset.panel;
+    document.querySelectorAll(".panel-switch button").forEach((b) => b.classList.toggle("on", b === btn));
+  });
+});

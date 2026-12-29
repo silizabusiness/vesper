@@ -38,18 +38,33 @@ const ACTION = {
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+let stacked = false;
+const STACK = {
+  clinical: { x: -2.35, y: 2.05 },
+  collective: { x: 2.35, y: 2.05 },
+  pharmacy: { x: -2.35, y: -2.15 },
+  billing: { x: 2.35, y: -2.15 },
+};
 function chamberX(id) {
+  if (stacked) return STACK[id].x;
   return CHAMBERS.find((c) => c.id === id).x;
+}
+function chamberY(id) {
+  return stacked ? STACK[id].y : 0.02;
+}
+function chamberPos(id) {
+  return { x: chamberX(id), y: chamberY(id) };
 }
 
 export function createVault(canvas, labelRoot) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  const mobileGpu = window.matchMedia("(max-width: 820px)").matches;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileGpu ? 1.25 : 1.75));
   renderer.setClearColor(0x030303, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !window.matchMedia("(max-width: 820px)").matches;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -158,6 +173,7 @@ export function createVault(canvas, labelRoot) {
   for (const c of CHAMBERS) {
     const group = new THREE.Group();
     group.position.set(c.x, 0.02, 0);
+    group.userData.base = true;
     group.rotation.y = -0.16;
 
     const back = new THREE.Mesh(new THREE.BoxGeometry(W - 0.08, H - 0.08, 0.06), backMat);
@@ -336,35 +352,72 @@ export function createVault(canvas, labelRoot) {
 
   function positionLabels() {
     for (const c of CHAMBERS) {
-      const p = project(c.x, -1.95, 1.15);
+      const p = project(chamberX(c.id), chamberY(c.id) - 1.95, 1.15);
       chambers[c.id].tag.style.left = p.left + "px";
       chambers[c.id].tag.style.top = Math.min(canvas.clientHeight - 18, p.top) + "px";
     }
-    const g = project(gateX, 1.15, 1.45);
+    const g = project((chamberX("clinical") + chamberX("collective")) / 2, (stacked ? chamberY("clinical") : 0) + 1.15, 1.45);
     gateTag.style.left = g.left + "px";
     gateTag.style.top = g.top + "px";
   }
 
+  function applyLayout() {
+    const w = canvas.clientWidth || 1200;
+    stacked = w < 720;
+    for (const c of CHAMBERS) {
+      chambers[c.id].group.position.set(chamberX(c.id), chamberY(c.id), 0);
+    }
+    const gx = (chamberX("clinical") + chamberX("collective")) / 2;
+    const gy = stacked ? chamberY("clinical") - 0.15 : -0.15;
+    gate.position.set(gx, gy, 1.35);
+  }
+
+  let orbitYaw = 0;
+  let orbitPitch = 0;
   function fitCamera() {
     const w = canvas.clientWidth || 1200;
     const h = canvas.clientHeight || 430;
     const aspect = w / Math.max(h, 1);
     camera.aspect = aspect;
     // Keep the four chambers filling a wide stage without cropping the frames.
-    const span = 19.4;
+    const span = stacked ? 9.2 : 19.4;
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const distH = (span / 2) / (Math.tan(vFov / 2) * aspect);
-    const distV = 5.15 / (2 * Math.tan(vFov / 2));
-    const dist = Math.max(distH, distV, 7.4);
-    camera.position.set(0.15, 2.55, dist);
-    camera.lookAt(0.05, -0.05, 0);
+    const distV = (stacked ? 11.6 : 5.15) / (2 * Math.tan(vFov / 2));
+    const dist = Math.max(distH, distV, stacked ? 6.2 : 7.4);
+    const x = 0.15 + Math.sin(orbitYaw) * dist;
+    const z = Math.cos(orbitYaw) * dist;
+    const y = 2.55 + orbitPitch;
+    camera.position.set(x, y, z);
+    camera.lookAt(0.05, stacked ? -0.15 : -0.05, 0);
     camera.updateProjectionMatrix();
   }
+
+  let drag = null;
+  canvas.style.touchAction = "pan-y";
+  canvas.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, yaw: orbitYaw, pitch: orbitPitch };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+    orbitYaw = Math.max(-0.55, Math.min(0.55, drag.yaw + dx * 0.004));
+    orbitPitch = Math.max(-0.8, Math.min(1.2, drag.pitch + dy * 0.006));
+    fitCamera();
+    positionLabels();
+  });
+  const endDrag = () => { drag = null; };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
 
   function resize() {
     const w = canvas.clientWidth || 1200;
     const h = canvas.clientHeight || 430;
     renderer.setSize(w, h, false);
+    applyLayout();
     fitCamera();
     positionLabels();
   }
@@ -441,8 +494,8 @@ export function createVault(canvas, labelRoot) {
   async function animatePromote(role) {
     const who = ROLE[role] || "Day physician";
     showEvent(who + " · promoted through the gate", "ok");
-    const from = new THREE.Vector3(chamberX("clinical") + 0.7, 0.2, 0.45);
-    const to = new THREE.Vector3(chamberX("collective") - 0.35, 0.15, 0.4);
+    const from = new THREE.Vector3(chamberX("clinical") + 0.7, chamberY("clinical") + 0.2, 0.45);
+    const to = new THREE.Vector3(chamberX("collective") - 0.35, chamberY("collective") + 0.15, 0.4);
     const flyer = makeShard();
     flyer.position.copy(from);
     await tween(1600, (p) => {
@@ -459,11 +512,11 @@ export function createVault(canvas, labelRoot) {
   async function animateCollectiveRead(role) {
     const who = ROLE[role] || role || "Pharmacist";
     showEvent(who + " · read collective only", "ok");
-    const from = new THREE.Vector3(chamberX("collective"), 0.25, 0.85);
+    const from = new THREE.Vector3(chamberX("collective"), chamberY("collective") + 0.25, 0.85);
     const destId = role === "pharmacist" ? "pharmacy" : role === "billing" ? "billing" : "collective";
     const to = destId === "collective"
-      ? new THREE.Vector3(chamberX("collective"), -0.15, 3.3)
-      : new THREE.Vector3(chamberX(destId) - 0.2, 0.15, D / 2 + 0.15);
+      ? new THREE.Vector3(chamberX("collective"), chamberY("collective") - 0.15, 3.3)
+      : new THREE.Vector3(chamberX(destId) - 0.2, chamberY(destId) + 0.15, D / 2 + 0.15);
     aimBeam(from, to, 0xf0d08a);
     await tween(900, (p) => {
       setBeamOpacity(0.25 + p * 0.7, 0.08 + p * 0.22);
@@ -482,10 +535,10 @@ export function createVault(canvas, labelRoot) {
     showEvent("DENIED · ledger #" + ledgerId + " · " + who + " " + verb, "denied");
     const home = homeOf(role);
     const fromX = chamberX(home);
-    const from = new THREE.Vector3(fromX, 0.55, D / 2 + 0.35);
-    const to = new THREE.Vector3(chamberX("clinical") + 0.15, 0.2, D / 2 + 0.08);
+    const from = new THREE.Vector3(fromX, chamberY(home) + 0.55, D / 2 + 0.35);
+    const to = new THREE.Vector3(chamberX("clinical") + 0.15, chamberY("clinical") + 0.2, D / 2 + 0.08);
     if (home === "clinical") {
-      from.set(chamberX("clinical") - 0.1, 1.55, 3.6);
+      from.set(chamberX("clinical") - 0.1, chamberY("clinical") + 1.55, 3.6);
     }
     aimBeam(from, to, 0xff8a62);
     impact.position.copy(to);
