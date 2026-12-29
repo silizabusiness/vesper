@@ -997,3 +997,13 @@ th { color: #5c6773; }
   [data-demo-panel="view"] { grid-column: 2; grid-row: 2; }
   [data-demo-panel="stakes"] { grid-column: 2; grid-row: 3; }
 }
+
+.bed-context { margin: 8px 0 0; padding: 8px 10px; background: #fff; border: 1px solid #e1e5ea; border-radius: 8px; font-size: 14px; }
+.learn-steps li.current { outline: 2px solid #004855; outline-offset: 1px; }
+@media (max-width: 520px) { .board-head { flex-direction: column; } .board-head .tool-label { white-space: nowrap; } }
+
+@media (max-width: 899px) {
+  body.board-open > header.top,
+  body.board-open > nav.tabs,
+  body.board-open > .info-sheet { display: none !important; }
+}
