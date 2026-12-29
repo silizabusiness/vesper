@@ -364,14 +364,112 @@
     }
 
 
+    const PROFILES = {
+      "P-001": ["Synthetic M. Soler", "Penicillin — rash", "For resuscitation", "Dr. E. Vance"],
+      "P-002": ["Synthetic A. Vidal", "No known allergies", "For resuscitation", "Dr. R. Patel"],
+      "P-003": ["Synthetic J. Ferrer", "Aspirin — bronchospasm", "For resuscitation", "Dr. S. Okafor"],
+      "P-004": ["Synthetic R. Costa", "Latex — contact dermatitis", "DNACPR", "Dr. E. Vance"],
+      "P-005": ["Synthetic L. Navarro", "No known allergies", "For resuscitation", "Dr. E. Vance"],
+      "P-006": ["Synthetic P. Gil", "No known allergies", "For resuscitation", "Dr. R. Patel"],
+      "P-008": ["Synthetic D. Mora", "Penicillin — anaphylaxis", "For resuscitation", "Dr. S. Okafor"],
+      "P-009": ["Synthetic C. Llopis", "No known allergies", "For resuscitation", "Dr. E. Vance"],
+      "P-010": ["Synthetic E. Serra", "No known allergies", "DNACPR", "Dr. S. Okafor"],
+      "P-011": ["Synthetic N. Orts", "Ibuprofen — urticaria", "For resuscitation", "Dr. R. Patel"],
+      "P-012": ["Synthetic T. Beltran", "No known allergies", "For resuscitation", "Dr. E. Vance"],
+    };
+    const DRUG_META = {
+      metoprolol: { route: "PO", frequency: "BD", times: ["08:00", "20:00"] },
+      spironolactone: { route: "PO", frequency: "OD", times: ["08:00"] },
+      warfarin: { route: "PO", frequency: "OD", times: ["18:00"] },
+      salbutamol: { route: "Neb", frequency: "QDS", times: ["06:00", "12:00", "18:00", "22:00"] },
+      amoxicillin: { route: "PO", frequency: "TDS", times: ["06:00", "14:00", "22:00"] },
+      bisoprolol: { route: "PO", frequency: "OD", times: ["08:00"] },
+    };
+    function enrichMar(m) {
+      const k = String(m.drug || "").toLowerCase().trim();
+      const meta = DRUG_META[k] || { route: "PO", frequency: "OD", times: ["08:00"] };
+      const isBB = /metoprolol|bisoprolol|atenolol/i.test(k);
+      const rule_citation = (m.status === "held" && isBB)
+        ? "HR < 55 on a beta-blocker: hold and flag · Cited Bed 3 · night nurse note · 23:48 · 10 Jan"
+        : null;
+      return { ...m, route: meta.route, frequency: meta.frequency, scheduled_times: meta.times, rule_citation };
+    }
+    function buildHeader(id) {
+      const person = loadRegistry().find((r) => r.patient_id === id) || {};
+      const prof = PROFILES[id] || ["Synthetic patient", "No known allergies", "For resuscitation", "Dr. E. Vance"];
+      return {
+        patient_id: id,
+        name: prof[0],
+        bed: person.bed ?? null,
+        sex: person.sex ?? null,
+        age: person.age ?? null,
+        diagnosis: person.diagnosis ?? null,
+        attending: prof[3],
+        consultant: prof[3],
+        allergies: prof[1],
+        code_status: prof[2],
+        status: person.status ?? null,
+      };
+    }
+
     if (apiPath === "/api/dashboard") {
       const clin = loadClinical();
-      const reg = loadRegistry();
-      const occupied = reg.filter((r) => r.status !== "discharged" && r.bed).length;
+      const reg = loadRegistry().filter((r) => r.status !== "discharged" && r.bed);
+      const byPid = {};
+      reg.forEach((r) => { byPid[r.patient_id] = r; });
+      const occupied = reg.length;
       const latest = {};
       clin.observations.forEach((o) => { latest[o.patient_id] = o; });
-      const alerts = Object.values(latest).filter((o) => o.news2 >= 5 || o.risk === "low-medium");
-      return jsonResponse(200, { synthetic: true, beds: 12, occupied, free: Math.max(0, 12 - occupied), news2_alerts: role === "billing" ? [] : alerts, overdue_meds: clin.mar.filter((m) => m.status === "scheduled" && m.due_at < "2027-01-11T06:00:00.000Z").length, overdue_tasks: clin.tasks.filter((t) => t.status === "open" && t.due_at < "2027-01-11T06:00:00.000Z").length, near_misses_prevented: clin.mar.filter((m) => m.status === "held").length });
+      const alerts = Object.values(latest)
+        .filter((o) => o.news2 >= 5 || o.risk === "low-medium" || o.risk === "medium" || o.risk === "high")
+        .sort((a, b) => Number(b.news2) - Number(a.news2))
+        .map((o) => {
+          const r = byPid[o.patient_id];
+          const prof = PROFILES[o.patient_id];
+          const trend = o.consciousness && o.consciousness !== "A" ? "New confusion" : Number(o.news2) >= 7 ? "Escalating" : "Monitoring";
+          return { ...o, bed: r ? r.bed : null, name: prof ? prof[0] : o.patient_id, diagnosis: r ? r.diagnosis : null, trend };
+        });
+      const overdueMedRows = clin.mar.filter((m) => m.status === "scheduled" && m.due_at < "2027-01-11T06:00:00.000Z");
+      const overdueTaskRows = clin.tasks.filter((t) => t.status === "open" && t.due_at < "2027-01-11T06:00:00.000Z");
+      const bedsGrid = Array.from({ length: 12 }, (_, i) => {
+        const bed = i + 1;
+        const r = reg.find((x) => Number(x.bed) === bed);
+        if (!r) return { bed, occupied: false, patient_id: null, name: null, diagnosis: null, news2: null, risk: null, colour: "free" };
+        const o = latest[r.patient_id];
+        const prof = PROFILES[r.patient_id];
+        return {
+          bed,
+          occupied: true,
+          patient_id: r.patient_id,
+          name: role === "billing" ? r.patient_id : (prof ? prof[0] : r.patient_id),
+          diagnosis: role === "billing" ? null : r.diagnosis,
+          news2: role === "billing" ? null : (o ? Number(o.news2) : 0),
+          risk: role === "billing" ? null : (o ? o.risk : "low"),
+          colour: role === "billing" ? "slate" : (o ? o.colour : "green"),
+        };
+      });
+      return jsonResponse(200, {
+        synthetic: true,
+        beds: 12,
+        occupied,
+        free: Math.max(0, 12 - occupied),
+        beds_grid: bedsGrid,
+        news2_alerts: role === "billing" ? [] : alerts,
+        overdue_meds: overdueMedRows.length,
+        overdue_meds_list: role === "billing" ? [] : overdueMedRows.map((m) => ({
+          ...enrichMar(m),
+          bed: byPid[m.patient_id] ? byPid[m.patient_id].bed : null,
+          name: PROFILES[m.patient_id] ? PROFILES[m.patient_id][0] : m.patient_id,
+        })),
+        overdue_tasks: overdueTaskRows.length,
+        overdue_tasks_list: role === "billing" ? [] : overdueTaskRows.map((t) => ({
+          ...t,
+          bed: byPid[t.patient_id] ? byPid[t.patient_id].bed : null,
+          name: PROFILES[t.patient_id] ? PROFILES[t.patient_id][0] : t.patient_id,
+        })),
+        near_misses_prevented: clin.mar.filter((m) => m.status === "held").length,
+        recent_rules: role === "billing" ? [] : clin.rules.filter((r) => r.status === "approved"),
+      });
     }
     const chart = apiPath.match(/^\/api\/patients\/([^/]+)\/chart$/);
     if (chart && method === "GET") {
@@ -379,23 +477,17 @@
       const id = decodeURIComponent(chart[1]);
       const clin = loadClinical();
       if (role === "ward_manager") return jsonResponse(200, { denied: true, error: "Ward manager sees occupancy and the access ledger, not the clinical chart.", patient_id: id, synthetic: true });
-      const person = loadRegistry().find((r) => r.patient_id === id) || {};
-      const profiles = {
-        "P-001": ["Synthetic M. Soler", "Penicillin — rash", "For resuscitation"],
-        "P-002": ["Synthetic A. Vidal", "No known allergies", "For resuscitation"],
-        "P-003": ["Synthetic J. Ferrer", "Aspirin — bronchospasm", "For resuscitation"],
-        "P-004": ["Synthetic R. Costa", "Latex — contact dermatitis", "DNACPR"],
-        "P-005": ["Synthetic L. Navarro", "No known allergies", "For resuscitation"],
-        "P-006": ["Synthetic P. Gil", "No known allergies", "For resuscitation"],
-        "P-008": ["Synthetic D. Mora", "Penicillin — anaphylaxis", "For resuscitation"],
-        "P-009": ["Synthetic C. Llopis", "No known allergies", "For resuscitation"],
-        "P-010": ["Synthetic E. Serra", "No known allergies", "DNACPR"],
-        "P-011": ["Synthetic N. Orts", "Ibuprofen — urticaria", "For resuscitation"],
-        "P-012": ["Synthetic T. Beltran", "No known allergies", "For resuscitation"],
-      };
-      const prof = profiles[id] || ["Synthetic patient", "No known allergies", "Not recorded"];
-      const header = { patient_id: id, name: prof[0], bed: person.bed ?? null, sex: person.sex ?? null, age: person.age ?? null, diagnosis: person.diagnosis ?? null, attending: person.attending_role === "physician" ? "Doctor" : person.attending_role === "nurse" ? "Nurse" : "Not recorded", allergies: prof[1], code_status: prof[2], status: person.status ?? null };
-      return jsonResponse(200, { synthetic: true, patient_id: id, header, observations: clin.observations.filter((o) => o.patient_id === id), mar: clin.mar.filter((m) => m.patient_id === id), notes: role === "pharmacist" ? [] : clin.notes.filter((n) => n.patient_id === id), tasks: clin.tasks.filter((t) => t.patient_id === id), notes_hidden: role === "pharmacist" });
+      const header = buildHeader(id);
+      return jsonResponse(200, {
+        synthetic: true,
+        patient_id: id,
+        header,
+        observations: clin.observations.filter((o) => o.patient_id === id),
+        mar: clin.mar.filter((m) => m.patient_id === id).map(enrichMar),
+        notes: role === "pharmacist" ? [] : clin.notes.filter((n) => n.patient_id === id),
+        tasks: clin.tasks.filter((t) => t.patient_id === id),
+        notes_hidden: role === "pharmacist",
+      });
     }
     const vit = apiPath.match(/^\/api\/patients\/([^/]+)\/vitals$/);
     if (vit && method === "POST") {
@@ -416,7 +508,7 @@
       const body = opts && opts.body ? JSON.parse(opts.body) : {};
       if (String(body.body || "").trim().length < 8) return jsonResponse(200, { failed: true, error: "Write a note of at least 8 characters." });
       const clin = loadClinical();
-      const row = { id: clin.notes.length + 1, patient_id: decodeURIComponent(note[1]), kind: body.kind === "medical" ? "medical" : "nursing", body: String(body.body).trim(), author_role: role };
+      const row = { id: clin.notes.length + 1, patient_id: decodeURIComponent(note[1]), kind: body.kind === "medical" ? "medical" : "nursing", body: String(body.body).trim(), author_role: role, at: new Date().toISOString() };
       clin.notes.push(row);
       saveClinical(clin);
       return jsonResponse(200, { synthetic: true, note: row });
@@ -443,7 +535,17 @@
       const id = decodeURIComponent(hand[1]);
       const clin = loadClinical();
       const obs = clin.observations.filter((o) => o.patient_id === id).slice(-1)[0];
-      return jsonResponse(200, { synthetic: true, patient_id: id, illness_severity: obs ? "Latest NEWS2 " + obs.news2 + " (" + obs.risk + ")." : "No observations recorded.", patient_summary: clin.notes.filter((n) => n.patient_id === id).map((n) => n.body).join(" ") || "No notes yet.", action_list: clin.mar.filter((m) => m.patient_id === id).map((m) => m.drug + " " + m.dose + " · " + m.status + (m.reason ? " · " + m.reason : "")), situation_awareness: clin.rules.filter((r) => r.status === "approved").map((r) => r.rule_text + " · source " + r.source), synthesis_by_receiver: "Receiver repeats back the hold and the NEWS2 escalation." });
+      return jsonResponse(200, {
+        synthetic: true,
+        patient_id: id,
+        header: buildHeader(id),
+        latest_obs: obs || null,
+        illness_severity: obs ? "Latest NEWS2 " + obs.news2 + " (" + obs.risk + ")." : "No observations recorded.",
+        patient_summary: clin.notes.filter((n) => n.patient_id === id).map((n) => n.body).join(" ") || "No notes yet.",
+        action_list: clin.mar.filter((m) => m.patient_id === id).map((m) => m.drug + " " + m.dose + " · " + m.status + (m.reason ? " · " + m.reason : "")),
+        situation_awareness: clin.rules.filter((r) => r.status === "approved").map((r) => r.rule_text + " · source " + r.source),
+        synthesis_by_receiver: "Receiver repeats back the hold and the NEWS2 escalation.",
+      });
     }
     if (apiPath === "/api/rules/ask" && method === "POST") {
       if (role === "billing") return jsonResponse(200, { denied: true, error: "Ward rules are closed to billing." });

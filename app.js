@@ -327,7 +327,10 @@ $("resetBtn").addEventListener("click", async () => {
     setStatus("Demo reset.", "good");
     caption("The synthetic ward was reset. The night note has not been written.");
     setStory("reset");
+    learnStage = 0; billingDenied = false; pulseBed = 0;
     await refresh();
+    await renderBoard();
+    if (typeof window.vesperToast === "function") window.vesperToast("Demo reset to initial Ward 4B state.");
   } catch (e) {
     setStatus(e.message, "bad");
   }
@@ -339,7 +342,7 @@ $("ledgerBtn").addEventListener("click", loadLedger);
 $("exportBtn").addEventListener("click", exportLedger);
 $("benchBtn").addEventListener("click", runBench);
 
-document.querySelector('.role[data-role="nurse"]').classList.add("on");
+document.querySelector('.role[data-role="nurse"]')?.classList.add("on");
 refresh().catch((e) => setStatus(e.message, "bad"));
 
 let vault = null;
@@ -852,14 +855,20 @@ async function renderBoard() {
       b3.alert = "No night note yet";
     }
   }
+  const occCount = beds.filter((b) => !b.free).length;
+  const sbBed = document.getElementById("sbBedCount");
+  if (sbBed) sbBed.textContent = occCount + "/" + beds.length;
+
   grid.innerHTML = beds.map((b) => {
     const p = b.free ? { who: "", dx: "Free bed", mrn: "" } : (b.who ? { who: b.who, dx: b.dx, mrn: b.mrn } : (bedProfile[b.bed] || { who: "", dx: b.patient, mrn: b.mrn }));
     const pulse = pulseBed === b.bed ? " pulse" : "";
-    return '<button type="button" class="bed' + pulse + '" data-bed="' + b.bed + '">' +
-      '<span class="bed-no">Bed ' + b.bed + ' · ' + esc(p.who) + ' · ' + esc(p.dx) + '</span>' +
-      '<span class="bed-id"><small>' + esc(p.mrn) + '</small><em>synthetic</em></span>' +
+    const freeCls = b.free ? " free-bed" : "";
+    return '<button type="button" class="bed' + pulse + freeCls + '" data-bed="' + b.bed + '" data-mrn="' + esc(p.mrn || "") + '" data-free="' + (b.free ? "1" : "0") + '">' +
+      '<div class="bed-top"><span class="bed-num">Bed ' + b.bed + '</span><span class="bed-mrn">' + (b.free ? "Available" : esc(p.mrn)) + '</span></div>' +
+      '<div class="bed-dx">' + esc(p.dx || "Admitted") + '</div>' +
+      (p.who ? '<div class="bed-who">' + esc(p.who) + ' · synthetic</div>' : '<div class="bed-who">Click to admit patient</div>') +
       '<span class="' + chipClass(b.chip) + '">' + chipIcon(b.chip) + esc(b.status) + '</span>' +
-      (b.alert ? '<span class="bed-alert">' + esc(b.alert) + '</span>' : '') +
+      (b.alert ? '<div class="bed-alert">' + esc(b.alert) + '</div>' : '') +
     '</button>';
   }).join("");
 
@@ -873,11 +882,13 @@ async function renderBoard() {
   if (billingDenied && denied < 1) denied = 1;
   const near = (learnStage >= 1 ? 1 : 0) + (learnStage >= 3 ? 1 : 0);
   const strip = document.getElementById("impactStrip");
-  if (learnStage === 0 && !billingDenied) {
-    strip.hidden = true;
-    strip.innerHTML = "";
-  } else {
-    animateImpact(near, denied, imp.tokens_with, imp.tokens_without, imp.token_reduction_pct);
+  if (strip) {
+    if (learnStage === 0 && !billingDenied) {
+      strip.hidden = true;
+      strip.innerHTML = "";
+    } else {
+      animateImpact(near, denied, imp.tokens_with, imp.tokens_without, imp.token_reduction_pct);
+    }
   }
 
   document.querySelectorAll("#learnSteps li").forEach((li) => {
@@ -885,49 +896,49 @@ async function renderBoard() {
     const on = k === "private" ? learnStage >= 1 : k === "approved" ? learnStage >= 2 : k === "billing" ? billingDenied : learnStage >= 3;
     li.classList.toggle("done", !!on);
   });
-  setAgent(activeAgent);
+  document.querySelectorAll("#agentRail .agent-pill").forEach((el) => {
+    const map = { night: "nurse", rounds: "physician", pharmacy: "pharmacist", billing: "billing" };
+    const mapped = map[activeAgent] || activeAgent;
+    el.classList.toggle("on", !!mapped && el.dataset.agent === mapped);
+  });
   const card = document.getElementById("ruleCard");
   if (card) card.hidden = learnStage < 3;
   const btn = document.getElementById("learnBtn");
-  if (btn && !btn.disabled) btn.textContent = learnStage >= 3 ? "Play one night on Ward 4B again" : "Play one night on Ward 4B";
+  if (btn && !btn.disabled) {
+    const lbl = btn.querySelector("span");
+    const txt = learnStage >= 3 ? "Play one night on Ward 4B again" : "Play one night on Ward 4B";
+    if (lbl) lbl.textContent = txt; else btn.textContent = txt;
+  }
 }
 
 function showBoard(show) {
-  const board = document.getElementById("wardBoard");
-  const main = document.querySelector("main");
-  const back = document.getElementById("backBoard");
-  const tabs = document.getElementById("demoTabs");
-  const clock = document.getElementById("nowClock");
-  if (board) board.hidden = !show;
-  if (main) main.hidden = show;
-  if (back) back.hidden = show;
-  if (tabs) tabs.hidden = show;
-  if (clock) clock.hidden = show;
-  document.body.classList.toggle("board-open", show);
   boardOpen = show;
+  if (typeof window.vesperNavigate === "function") {
+    window.vesperNavigate(show ? "board" : "handover");
+  }
 }
 
-function openBed(bedNo) {
+function openBed(bedNo, mrn, isFree) {
   selectedBed = bedNo;
-  showBoard(false);
-  const banner = document.getElementById("bedContext");
-  if (!banner) return;
-  if (selectedBed === 3) {
-    banner.hidden = true;
-  } else {
-    const p = bedProfile[selectedBed];
-    banner.hidden = false;
-    banner.textContent = "Opened from bed " + selectedBed + (p ? " · " + p.who + " · " + p.dx + " · " + p.mrn : "") + ". The recorded handover chart below is bed 3, synthetic patient A.";
+  if (isFree) {
+    openAdmitModal(bedNo);
+    return;
+  }
+  const targetId = mrn || (bedProfile[bedNo] && bedProfile[bedNo].mrn) || "P-001";
+  if (typeof window.vesperOpenChart === "function") {
+    window.vesperOpenChart(targetId, "summary");
   }
 }
 
 async function playNight() {
   const btn = document.getElementById("learnBtn");
   const token = ++playToken;
-  btn.disabled = true;
-  btn.textContent = "Playing one night on Ward 4B";
+  if (btn) {
+    btn.disabled = true;
+    const lbl = btn.querySelector("span");
+    if (lbl) lbl.textContent = "Playing one night on Ward 4B…";
+  }
   const cite = document.getElementById("learnCite");
-  if (cite) cite.hidden = true;
   try {
     learnStage = 0;
     billingDenied = false;
@@ -936,15 +947,15 @@ async function playNight() {
     await post("/api/reset");
     setRole("nurse");
     await renderBoard();
-    await boardPause(500);
+    await boardPause(450);
     if (token !== playToken) return;
 
     await post("/api/night/record");
     learnStage = 1;
     pulseBed = 3;
-    setAgent("night");
+    setAgent("nurse");
     await renderBoard();
-    await boardPause(1400);
+    await boardPause(1200);
     if (token !== playToken) return;
 
     setRole("billing");
@@ -956,7 +967,7 @@ async function playNight() {
     }
     setAgent("billing");
     await renderBoard();
-    await boardPause(1200);
+    await boardPause(1000);
     if (token !== playToken) return;
 
     setRole("physician");
@@ -964,33 +975,38 @@ async function playNight() {
     await post("/api/promote");
     learnStage = 2;
     pulseBed = 0;
-    setAgent("rounds");
+    setAgent("physician");
     await renderBoard();
-    await boardPause(1200);
+    await boardPause(1000);
     if (token !== playToken) return;
 
     setRole("pharmacist");
     try { await post("/api/collective"); } catch {}
-    setAgent("pharmacy");
+    setAgent("pharmacist");
     await renderBoard();
-    await boardPause(1100);
+    await boardPause(900);
     if (token !== playToken) return;
 
     setRole("nurse");
     await post("/api/ward/reuse");
     learnStage = 3;
     pulseBed = 5;
-    setAgent("night");
+    setAgent("nurse");
     await renderBoard();
     await refresh();
+    toast("One night complete: Bed 3 rule approved, Billing blocked, Bed 5 flagged.");
   } catch (e) {
     if (cite) {
       cite.hidden = false;
       cite.textContent = e.message;
     }
   } finally {
-    btn.disabled = false;
-    btn.textContent = learnStage >= 3 ? "Play one night on Ward 4B again" : "Play one night on Ward 4B";
+    if (btn) {
+      btn.disabled = false;
+      const lbl = btn.querySelector("span");
+      const txt = learnStage >= 3 ? "Play one night on Ward 4B again" : "Play one night on Ward 4B";
+      if (lbl) lbl.textContent = txt; else btn.textContent = txt;
+    }
   }
 }
 
@@ -1000,146 +1016,159 @@ function wireBoard() {
   grid.addEventListener("click", (e) => {
     const bed = e.target.closest("button[data-bed]");
     if (!bed) return;
-    openBed(Number(bed.dataset.bed));
+    openBed(Number(bed.dataset.bed), bed.dataset.mrn, bed.dataset.free === "1");
   });
-  document.getElementById("backBoard")?.addEventListener("click", () => {
-    showBoard(true);
-    renderBoard().catch(() => {});
+  document.getElementById("viewSourceNote")?.addEventListener("click", () => {
+    if (typeof window.vesperOpenChart === "function") window.vesperOpenChart("P-001", "notes");
   });
-  document.getElementById("viewSourceNote")?.addEventListener("click", () => openBed(3));
   document.getElementById("learnBtn")?.addEventListener("click", () => { playNight(); });
-  showBoard(true);
   renderBoard().catch((e) => {
-    const grid = document.getElementById("bedGrid");
-    if (grid) grid.innerHTML = '<p class="status bad">' + esc(e.message) + '</p>';
+    const g = document.getElementById("bedGrid");
+    if (g) g.innerHTML = '<p class="form-error">' + esc(e.message) + '</p>';
   });
 }
 wireBoard();
 
-
 let dischargeId = null;
+let transferId = null;
 let patientCache = [];
 
+const PATIENT_NAMES = {
+  "P-001": ["Synthetic M. Soler", "Dr. E. Vance"],
+  "P-002": ["Synthetic A. Vidal", "Dr. R. Patel"],
+  "P-003": ["Synthetic J. Ferrer", "Dr. S. Okafor"],
+  "P-004": ["Synthetic R. Costa", "Dr. E. Vance"],
+  "P-005": ["Synthetic L. Navarro", "Dr. E. Vance"],
+  "P-006": ["Synthetic P. Gil", "Dr. R. Patel"],
+  "P-008": ["Synthetic D. Mora", "Dr. S. Okafor"],
+  "P-009": ["Synthetic C. Llopis", "Dr. E. Vance"],
+  "P-010": ["Synthetic E. Serra", "Dr. S. Okafor"],
+  "P-011": ["Synthetic N. Orts", "Dr. R. Patel"],
+  "P-012": ["Synthetic T. Beltran", "Dr. E. Vance"],
+};
+
 function toast(text) {
+  if (typeof window.vesperToast === "function") {
+    window.vesperToast(text);
+    return;
+  }
   const el = document.getElementById("toast");
   if (!el) return;
   el.hidden = false;
   el.textContent = text;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.hidden = true; }, 3200);
+  toast._t = setTimeout(() => { el.hidden = true; }, 3600);
 }
 
 function fmtWhen(v) {
+  if (typeof window.fmtClinicalDate === "function") return window.fmtClinicalDate(v);
   if (!v) return "—";
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return String(v);
-  return d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+  return d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 function locked(v) {
   return v == null || v === "" ? '<span class="locked-field">Locked</span>' : esc(v);
 }
 
+async function openAdmitModal(preselectBed) {
+  const err = document.getElementById("admitError");
+  if (err) err.hidden = true;
+  const data = await api("/api/patients?role=" + encodeURIComponent(state.role));
+  const sel = document.getElementById("admitBed");
+  const free = data.free_beds || [];
+  sel.innerHTML = free.length
+    ? free.map((b) => '<option value="' + b + '"' + (b === preselectBed ? ' selected' : '') + '>Bed ' + b + (b === data.suggested_bed ? " · suggested" : "") + "</option>").join("")
+    : '<option value="">No free bed</option>';
+  document.getElementById("admitDialog").showModal();
+}
+
 async function loadPatients() {
   const list = document.getElementById("patientList");
   if (!list) return;
-  list.innerHTML = '<p class="muted">Loading patients…</p>';
+  list.innerHTML = '<div style="padding:18px"><p class="muted">Loading patients…</p></div>';
   try {
     const data = await api("/api/patients?role=" + encodeURIComponent(state.role));
     patientCache = data.patients || [];
     renderPatients(data);
   } catch (e) {
-    list.innerHTML = '<p class="form-error">' + esc(e.message) + '</p>';
+    list.innerHTML = '<div style="padding:18px"><p class="form-error">' + esc(e.message) + '</p></div>';
   }
 }
 
-function renderPatients(data) {
-  const q = (document.getElementById("patientSearch").value || "").trim().toLowerCase();
-  const filter = document.getElementById("patientFilter").value;
+function renderPatients() {
+  const q = (document.getElementById("patientSearch")?.value || "").trim().toLowerCase();
+  const filter = document.getElementById("patientFilter")?.value || "all";
   const rows = patientCache.filter((p) => {
     if (filter === "admitted" && p.status === "discharged") return false;
     if (filter === "discharged" && p.status !== "discharged") return false;
     if (!q) return true;
-    const hay = [p.bed, p.patient_id, p.diagnosis, p.status].join(" ").toLowerCase();
+    const pname = (PATIENT_NAMES[p.patient_id] && PATIENT_NAMES[p.patient_id][0]) || "";
+    const hay = [p.bed, p.patient_id, pname, p.diagnosis, p.status].join(" ").toLowerCase();
     return hay.includes(q);
   });
   const empty = document.getElementById("patientEmpty");
-  empty.hidden = rows.length > 0;
+  if (empty) empty.hidden = rows.length > 0;
   const list = document.getElementById("patientList");
   if (!rows.length) {
     list.innerHTML = "";
     return;
   }
   const canWrite = state.role === "nurse" || state.role === "physician";
-  list.innerHTML = '<table class="patient-table"><thead><tr><th>Bed</th><th>ID</th><th>Sex / age</th><th>Diagnosis</th><th>Admitted</th><th>Attending</th><th>Status</th><th></th></tr></thead><tbody>' +
+
+  const desktop = '<div class="table-wrap resp-cards"><table class="data-table"><thead><tr><th>Bed</th><th>Patient</th><th>Age / Sex</th><th>Diagnosis</th><th>Admitted</th><th>Consultant</th><th>Status</th><th></th></tr></thead><tbody>' +
     rows.map((p) => {
-      const sexage = p.clinical_locked ? locked(null) : esc((p.sex || "") + ", " + (p.age ?? ""));
+      const info = PATIENT_NAMES[p.patient_id] || ["Synthetic patient", "Dr. E. Vance"];
+      const sexage = p.clinical_locked ? locked(null) : '<span class="mono">' + esc((p.age ?? "—") + (p.sex || "")) + '</span>';
       const dx = p.clinical_locked ? locked(null) : esc(p.diagnosis);
+      const stCls = p.status === "discharged" ? "" : "green";
       const actions = p.status === "discharged"
         ? '<span class="muted">Archived</span>'
-        : (canWrite
-          ? '<button type="button" class="btn ghost" data-open="' + esc(p.patient_id) + '">Open</button> <button type="button" class="btn ghost" data-discharge="' + esc(p.patient_id) + '">Discharge</button>'
-          : '<button type="button" class="btn ghost" data-open="' + esc(p.patient_id) + '">Open</button>');
-      return '<tr data-patient="' + esc(p.patient_id) + '"><td>' + (p.bed == null ? "—" : "Bed " + p.bed) + '</td><td>' + esc(p.patient_id) + ' <em class="syn">synthetic</em></td><td>' + sexage + '</td><td>' + dx + '</td><td>' + esc(fmtWhen(p.admitted_at)) + '</td><td>' + esc(p.attending_role) + '</td><td>' + esc(p.status) + (p.rule_applied ? '<span class="rule-pill">Ward rule applies</span>' : '') + '</td><td>' + actions + '</td></tr>';
-    }).join("") + '</tbody></table>' +
-    '<div class="patient-cards">' + rows.map((p) => {
-      const sexage = p.clinical_locked ? "Clinical fields locked" : ((p.sex || "") + ", " + (p.age ?? ""));
-      const dx = p.clinical_locked ? "Locked" : p.diagnosis;
-      return '<article class="patient-card"><header><b>' + (p.bed == null ? "No bed" : "Bed " + p.bed) + '</b><span>' + esc(p.patient_id) + '</span><em class="syn">synthetic</em></header>' +
-        '<p>' + esc(sexage) + ' · ' + esc(dx) + '</p>' +
-        '<p class="muted">' + esc(fmtWhen(p.admitted_at)) + ' · ' + esc(p.attending_role) + ' · ' + esc(p.status) + '</p>' +
-        (p.rule_applied ? '<p class="rule-pill">Rule applies · cited ' + esc(p.rule_citation || "Bed 3 note") + '</p>' : '') +
-        '<div class="card-actions"><button type="button" class="btn ghost" data-open="' + esc(p.patient_id) + '">Open</button>' +
-        (p.status !== "discharged" && canWrite ? '<button type="button" class="btn ghost" data-discharge="' + esc(p.patient_id) + '">Discharge</button>' : '') +
-        '</div></article>';
-    }).join("") + '</div>';
-}
+        : '<div class="row-actions">' +
+            '<button type="button" class="btn secondary xs" data-open="' + esc(p.patient_id) + '">Chart</button>' +
+            (canWrite ? '<button type="button" class="btn ghost xs" data-open-transfer="' + esc(p.patient_id) + '" data-cur-bed="' + esc(p.bed ?? "") + '">Transfer</button>' : '') +
+            (canWrite ? '<button type="button" class="btn ghost xs" data-discharge="' + esc(p.patient_id) + '">Discharge</button>' : '') +
+          '</div>';
+      return '<tr data-patient="' + esc(p.patient_id) + '">' +
+        '<td class="mono"><b>' + (p.bed == null ? "—" : "Bed " + p.bed) + '</b></td>' +
+        '<td><strong>' + esc(p.clinical_locked ? p.patient_id : info[0]) + '</strong><br><span class="mono muted">' + esc(p.patient_id) + '</span></td>' +
+        '<td>' + sexage + '</td>' +
+        '<td>' + dx + '</td>' +
+        '<td class="mono">' + esc(fmtWhen(p.admitted_at)) + '</td>' +
+        '<td>' + esc(info[1]) + '</td>' +
+        '<td><span class="badge-pill ' + stCls + '">' + esc(p.status) + '</span>' + (p.rule_applied ? ' <span class="badge-pill teal">Ward rule</span>' : '') + '</td>' +
+        '<td>' + actions + '</td>' +
+      '</tr>';
+    }).join("") + '</tbody></table></div>';
 
-function showBanner(id) {
-  const p = patientCache.find((x) => x.patient_id === id);
-  const banner = document.getElementById("patientBanner");
-  if (!p || !banner) return;
-  banner.hidden = false;
-  const allergy = p.clinical_locked ? "Allergies locked" : "Allergies: none known";
-  const who = p.clinical_locked ? "Clinical fields locked" : ((p.sex || "") + ", " + (p.age ?? "") + " · " + (p.diagnosis || ""));
-  banner.innerHTML = '<b>' + esc(p.patient_id) + '</b> · synthetic · ' + esc(who) +
-    ' · ' + (p.bed == null ? "Discharged" : "Bed " + p.bed) +
-    ' · <span class="allergy">' + esc(allergy) + '</span> · Code status: not recorded · Attending: ' + esc(p.attending_role) +
-    (p.archived ? ' · Memory archived, read-only' : '') +
-    (p.status !== "discharged" && (state.role === "nurse" || state.role === "physician") ? ' <label class="transfer-label">Transfer to <select data-transfer="' + esc(p.patient_id) + '"><option value="">Bed</option>' + [1,2,3,4,5,6,7,8,9,10,11,12].map((b) => '<option value="' + b + '">Bed ' + b + '</option>').join("") + '</select></label>' : '');
-}
+  const mobile = '<div class="mobile-cards resp-cards">' + rows.map((p) => {
+    const info = PATIENT_NAMES[p.patient_id] || ["Synthetic patient", "Dr. E. Vance"];
+    const sexage = p.clinical_locked ? "Clinical locked" : ((p.age ?? "—") + (p.sex || ""));
+    const dx = p.clinical_locked ? "Locked" : p.diagnosis;
+    return '<article class="m-card">' +
+      '<div class="m-card-head"><div><strong class="mono">' + (p.bed == null ? "Discharged" : "Bed " + p.bed) + '</strong> · <strong>' + esc(p.clinical_locked ? p.patient_id : info[0]) + '</strong></div><span class="badge-pill ' + (p.status === "discharged" ? "" : "green") + '">' + esc(p.status) + '</span></div>' +
+      '<div class="m-card-meta"><span class="mono">' + esc(p.patient_id) + '</span><span>' + esc(sexage) + '</span><span>' + esc(dx) + '</span><span>' + esc(info[1]) + '</span></div>' +
+      (p.rule_applied ? '<div class="mar-rule-cite">Ward rule applied · cited ' + esc(p.rule_citation || "Bed 3 note") + '</div>' : '') +
+      '<div class="m-card-actions">' +
+        '<button type="button" class="btn secondary xs" data-open="' + esc(p.patient_id) + '">Open chart</button>' +
+        (p.status !== "discharged" && canWrite ? '<button type="button" class="btn ghost xs" data-open-transfer="' + esc(p.patient_id) + '" data-cur-bed="' + esc(p.bed ?? "") + '">Transfer</button>' : '') +
+        (p.status !== "discharged" && canWrite ? '<button type="button" class="btn ghost xs" data-discharge="' + esc(p.patient_id) + '">Discharge</button>' : '') +
+      '</div></article>';
+  }).join("") + '</div>';
 
-async function openPatients() {
-  showBoard(false);
-  state.view = "patients";
-  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.view === "patients"));
-  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "view-patients"));
-  document.body.classList.remove("board-open");
-  const tabs = document.querySelector("nav.tabs");
-  if (tabs) tabs.hidden = false;
-  await loadPatients();
+  list.innerHTML = desktop + mobile;
 }
 
 function wirePatients() {
-  document.getElementById("boardPatients")?.addEventListener("click", () => openPatients());
-  document.getElementById("patientsBack")?.addEventListener("click", () => { showBoard(true); renderBoard().catch(() => {}); });
-  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
-    if (b.dataset.view === "patients") loadPatients();
-  }));
   document.getElementById("patientSearch")?.addEventListener("input", () => renderPatients());
   document.getElementById("patientFilter")?.addEventListener("change", () => renderPatients());
-  document.getElementById("admitOpen")?.addEventListener("click", async () => {
-    const err = document.getElementById("admitError");
-    err.hidden = true;
-    const data = await api("/api/patients?role=" + encodeURIComponent(state.role));
-    const sel = document.getElementById("admitBed");
-    const free = data.free_beds || [];
-    sel.innerHTML = free.length
-      ? free.map((b) => '<option value="' + b + '">' + "Bed " + b + (b === data.suggested_bed ? " · suggested" : "") + "</option>").join("")
-      : '<option value="">No free bed</option>';
-    document.getElementById("admitDialog").showModal();
-  });
+  document.getElementById("admitOpen")?.addEventListener("click", () => openAdmitModal());
   document.getElementById("admitCancel")?.addEventListener("click", () => document.getElementById("admitDialog").close());
+  document.getElementById("admitCloseX")?.addEventListener("click", () => document.getElementById("admitDialog").close());
+  document.getElementById("dischargeCancel")?.addEventListener("click", () => document.getElementById("dischargeDialog").close());
+  document.getElementById("transferCancel")?.addEventListener("click", () => document.getElementById("transferDialog").close());
+
   document.getElementById("admitForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
@@ -1157,8 +1186,8 @@ function wirePatients() {
       document.getElementById("admitDialog").close();
       form.reset();
       toast(res.rule_applied
-        ? res.patient_id + " admitted to bed " + res.bed + ". Ward rule applies, cited " + res.rule_citation + "."
-        : res.patient_id + " admitted to bed " + res.bed + ".");
+        ? res.patient_id + " admitted to Bed " + res.bed + ". Ward rule applies, cited " + res.rule_citation + "."
+        : res.patient_id + " admitted to Bed " + res.bed + ".");
       await loadPatients();
       await renderBoard();
     } catch (ex) {
@@ -1166,9 +1195,28 @@ function wirePatients() {
       err.textContent = (ex.data && ex.data.error) || ex.message;
     }
   });
-  document.getElementById("patientList")?.addEventListener("click", (e) => {
+
+  document.getElementById("patientList")?.addEventListener("click", async (e) => {
     const open = e.target.closest("[data-open]");
-    if (open) showBanner(open.dataset.open);
+    if (open && typeof window.vesperOpenChart === "function") {
+      window.vesperOpenChart(open.dataset.open, "summary");
+      return;
+    }
+    const tr = e.target.closest("[data-open-transfer]");
+    if (tr) {
+      transferId = tr.dataset.openTransfer;
+      const err = document.getElementById("transferError");
+      if (err) err.hidden = true;
+      const data = await api("/api/patients?role=" + encodeURIComponent(state.role));
+      const free = data.free_beds || [];
+      document.getElementById("transferText").textContent = "Move synthetic " + transferId + " from Bed " + (tr.dataset.curBed || "—") + " to an available ward bed.";
+      const sel = document.getElementById("transferBedSelect");
+      sel.innerHTML = free.length
+        ? free.map((b) => '<option value="' + b + '">Bed ' + b + '</option>').join("")
+        : '<option value="">No free beds available</option>';
+      document.getElementById("transferDialog").showModal();
+      return;
+    }
     const dis = e.target.closest("[data-discharge]");
     if (dis) {
       dischargeId = dis.dataset.discharge;
@@ -1176,6 +1224,25 @@ function wirePatients() {
       document.getElementById("dischargeDialog").showModal();
     }
   });
+
+  document.getElementById("transferForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!transferId) return;
+    const bed = Number(document.getElementById("transferBedSelect").value);
+    const err = document.getElementById("transferError");
+    if (!bed) { err.hidden = false; err.textContent = "No free bed available."; return; }
+    try {
+      const res = await api("/api/patients/" + encodeURIComponent(transferId) + "/transfer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: state.role, bed }) });
+      document.getElementById("transferDialog").close();
+      toast("Transferred " + res.patient_id + " to Bed " + res.bed + ".");
+      await loadPatients();
+      await renderBoard();
+    } catch (ex) {
+      err.hidden = false;
+      err.textContent = (ex.data && ex.data.error) || ex.message;
+    }
+  });
+
   document.getElementById("dischargeConfirm")?.addEventListener("click", async () => {
     if (!dischargeId) return;
     try {
@@ -1183,19 +1250,6 @@ function wirePatients() {
       document.getElementById("dischargeDialog").close();
       toast("Discharged " + res.patient_id + ". Bed " + res.freed_bed + " is free.");
       await loadPatients();
-      await renderBoard();
-    } catch (ex) {
-      toast(ex.message);
-    }
-  });
-  document.getElementById("patientBanner")?.addEventListener("change", async (e) => {
-    const sel = e.target.closest("[data-transfer]");
-    if (!sel || !sel.value) return;
-    try {
-      const res = await api("/api/patients/" + encodeURIComponent(sel.dataset.transfer) + "/transfer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: state.role, bed: Number(sel.value) }) });
-      toast("Moved " + res.patient_id + " to bed " + res.bed + ".");
-      await loadPatients();
-      showBanner(res.patient_id);
       await renderBoard();
     } catch (ex) {
       toast((ex.data && ex.data.error) || ex.message);
@@ -1207,13 +1261,50 @@ wirePatients();
 function renderLedgerRows() {
   const roleF = document.getElementById("ledgerRoleFilter")?.value || "";
   const patientF = (document.getElementById("ledgerPatientFilter")?.value || "").trim().toLowerCase();
-  const rows = (window.vesperLedgerRows || []).filter((row) => (!roleF || row.role === roleF) && (!patientF || String(row.reason || "").toLowerCase().includes(patientF) || String(row.datapack || "").toLowerCase().includes(patientF)));
+  const allRows = window.vesperLedgerRows || [];
+  const rows = allRows.filter((row) =>
+    (!roleF || row.role === roleF) &&
+    (!patientF || String(row.reason || "").toLowerCase().includes(patientF) || String(row.datapack || "").toLowerCase().includes(patientF) || String(row.action || "").toLowerCase().includes(patientF))
+  );
+
+  const sumEl = document.getElementById("ledgerSummary");
+  if (sumEl) {
+    const allowed = rows.filter((r) => r.decision === "allowed").length;
+    const denied = rows.filter((r) => r.decision === "denied").length;
+    sumEl.innerHTML =
+      '<span class="ls-pill">Total entries <b>' + rows.length + '</b></span>' +
+      '<span class="ls-pill allowed">Allowed <b>' + allowed + '</b></span>' +
+      '<span class="ls-pill denied">Denied <b>' + denied + '</b></span>';
+  }
+
   const box = document.getElementById("ledger");
   if (!box) return;
-  if (!rows.length) { box.innerHTML = '<p class="empty-state">No ledger rows match these filters.</p>'; return; }
-  box.innerHTML = "<table><thead><tr><th>#</th><th>Role</th><th>Agent</th><th>Datapack</th><th>Action</th><th>Decision</th><th>Reason</th></tr></thead><tbody>" +
-    rows.map((row) => "<tr><td>" + row.id + "</td><td>" + esc(row.role) + "</td><td>" + esc(row.agent_id) + "</td><td>" + esc(row.datapack) + "</td><td>" + esc(row.action) + '</td><td class="' + esc(row.decision) + '">' + esc(row.decision) + "</td><td>" + esc(row.reason) + "</td></tr>").join("") +
-    "</tbody></table>";
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty-state-box">No ledger rows match these filters.</div>';
+    return;
+  }
+
+  const desktop = '<div class="table-wrap resp-cards"><table class="data-table"><thead><tr><th>#</th><th>Role</th><th>Agent</th><th>Scope</th><th>Action</th><th>Decision</th><th>Reason</th></tr></thead><tbody>' +
+    rows.map((row) =>
+      '<tr>' +
+        '<td class="mono muted">' + row.id + '</td>' +
+        '<td><strong>' + esc(row.role) + '</strong></td>' +
+        '<td class="mono muted">' + esc(row.agent_id) + '</td>' +
+        '<td><span class="badge-pill">' + esc(row.datapack) + '</span></td>' +
+        '<td class="mono">' + esc(row.action) + '</td>' +
+        '<td><span class="badge-pill ' + (row.decision === "allowed" ? "green" : "red") + '">' + esc(row.decision) + '</span></td>' +
+        '<td>' + esc(row.reason) + '</td>' +
+      '</tr>'
+    ).join("") + '</tbody></table></div>';
+
+  const mobile = '<div class="mobile-cards resp-cards">' + rows.map((row) =>
+    '<article class="m-card">' +
+      '<div class="m-card-head"><div><span class="mono muted">#' + row.id + '</span> <strong>' + esc(row.role) + '</strong> · <span class="mono">' + esc(row.action) + '</span></div><span class="badge-pill ' + (row.decision === "allowed" ? "green" : "red") + '">' + esc(row.decision) + '</span></div>' +
+      '<div style="font-size:12.5px;color:var(--ink-2)">' + esc(row.reason) + '</div>' +
+    '</article>'
+  ).join("") + '</div>';
+
+  box.innerHTML = desktop + mobile;
 }
 document.getElementById("ledgerRoleFilter")?.addEventListener("change", renderLedgerRows);
 document.getElementById("ledgerPatientFilter")?.addEventListener("input", renderLedgerRows);
@@ -1229,3 +1320,13 @@ document.getElementById("ledgerCsv")?.addEventListener("click", () => {
   a.download = "vesper-access-ledger.csv";
   a.click();
 });
+
+// Bridge exports for clinical.js shell
+window.vesperSetAppRole = (role) => { state.role = role; };
+window.vesperRenderBoard = renderBoard;
+window.vesperLoadPatients = loadPatients;
+window.vesperLoadLedger = loadLedger;
+window.vesperLoadWhy = loadWhy;
+window.vesperRunBench = runBench;
+window.vesperRefreshHandover = refresh;
+window.vesperOpenAdmitModal = openAdmitModal;
